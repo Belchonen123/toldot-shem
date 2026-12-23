@@ -1,0 +1,125 @@
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource-variable/frank-ruhl-libre';
+import '@fontsource-variable/dm-sans';
+import './style.css';
+
+import type { BirthInput } from './lib/calendar';
+import { Lineage, type LineageData } from './lib/lineage';
+import { buildStudy, cleanInput, type StudyInput } from './lib/study';
+import { Tanakh, type TanakhData } from './lib/tanakh';
+import type { ZoharSection } from './lib/zohar';
+import { el, replace } from './ui/dom';
+import { entryPage, type EntryValues } from './ui/entry';
+import { studyPage } from './ui/study';
+
+const app = document.getElementById('app')!;
+const BIRTH_KEY = 'toldot:birth';
+
+interface Data { tanakh: Tanakh; lineage: LineageData; zohar: ZoharSection[] }
+let dataPromise: Promise<Data> | null = null;
+
+/** The one-file build carries its data in the page; the site fetches it. */
+const carried = (window as unknown as { __TOLDOT_DATA__?: Record<string, unknown> }).__TOLDOT_DATA__;
+
+async function json<T>(path: string): Promise<T> {
+  if (carried?.[path]) return carried[path] as T;
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`Could not load ${path}`);
+  return res.json() as Promise<T>;
+}
+
+/** The Tanakh index and the two small tables. Loaded once, reused. */
+function loadData(): Promise<Data> {
+  dataPromise ??= Promise.all([
+    json<TanakhData>('data/tanakh.json'),
+    json<LineageData>('data/lineage.json'),
+    json<{ sections: ZoharSection[] }>('data/zohar-sections.json'),
+  ]).then(([t, lineage, z]) => ({ tanakh: new Tanakh(t), lineage, zohar: z.sections }));
+  dataPromise.catch(() => { dataPromise = null; });
+  return dataPromise;
+}
+
+// ───────────── the address holds the name, never the birth date ─────────────
+
+function readHash(): StudyInput | null {
+  const m = /^#\/study\?(.*)$/.exec(location.hash);
+  if (!m) return null;
+  const q = new URLSearchParams(m[1]);
+  const input = cleanInput({ given: q.get('n') ?? '', parent: q.get('p') ?? '', link: q.get('k') === 'bat' ? 'bat' : 'ben', english: q.get('e') ?? '' });
+  return input.given ? input : null;
+}
+
+function writeHash(input: StudyInput): string {
+  const q = new URLSearchParams({ n: input.given });
+  if (input.parent) { q.set('p', input.parent); q.set('k', input.link || 'ben'); }
+  if (input.english) q.set('e', input.english);
+  return `#/study?${q.toString()}`;
+}
+
+function readBirth(): BirthInput | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(BIRTH_KEY) ?? 'null') as BirthInput | null;
+    return v && Number.isInteger(v.year) && Number.isInteger(v.month) && Number.isInteger(v.day) ? v : null;
+  } catch { return null; }
+}
+function writeBirth(b: BirthInput | null): void {
+  try {
+    if (b) sessionStorage.setItem(BIRTH_KEY, JSON.stringify(b));
+    else sessionStorage.removeItem(BIRTH_KEY);
+  } catch { /* private mode: the date simply is not remembered */ }
+}
+
+// ───────────────────────────── pages ─────────────────────────────
+
+let last: StudyInput | null = null;
+
+function showEntry(): void {
+  document.body.dataset.page = 'entry';
+  document.title = 'Toldot Shem: study a Hebrew name';
+  const initial: Partial<EntryValues> = { ...(last ?? {}), birth: readBirth() };
+  replace(app, entryPage({
+    initial,
+    onSubmit: v => {
+      writeBirth(v.birth);
+      const hash = writeHash(cleanInput(v));
+      if (location.hash === hash) void showStudy(); else location.hash = hash;
+    },
+  }));
+  window.scrollTo(0, 0);
+  void loadData().catch(() => undefined); // warm the index while the person types
+}
+
+async function showStudy(): Promise<void> {
+  const input = readHash();
+  if (!input) { showEntry(); return; }
+  last = input;
+  document.body.dataset.page = 'study';
+  replace(app, el('div', { class: 'opening' },
+    el('p', { class: 'loading' }, 'Opening the Tanakh index')));
+  try {
+    const data = await loadData();
+    if (location.hash !== writeHash(input) && readHash()?.given !== input.given) return; // the person moved on
+    const study = buildStudy(data.tanakh, input);
+    document.title = `${input.english || study.full}: Toldot Shem`;
+    replace(app, studyPage(study, {
+      tanakh: data.tanakh,
+      lineage: new Lineage(data.lineage),
+      zoharSections: data.zohar,
+      birth: readBirth(),
+      onNew: () => { location.hash = '#/'; },
+    }));
+    window.scrollTo(0, 0);
+  } catch (e) {
+    replace(app, el('div', { class: 'opening' },
+      el('p', { class: 'failed' }, `${e instanceof Error ? e.message : 'The index did not load'}. Check the connection. `,
+        el('button', { type: 'button', class: 'text-button', onclick: () => void showStudy() }, 'Try again'))));
+  }
+}
+
+function route(): void {
+  if (readHash()) void showStudy(); else showEntry();
+}
+
+window.addEventListener('hashchange', route);
+route();

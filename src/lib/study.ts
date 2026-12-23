@@ -1,0 +1,150 @@
+// Turns what a person typed into a plan of study: which words to look up,
+// what the Tanakh index says about each, and how the words meet.
+import { CONNECTORS, gematria, gematriaKatan, hebrewWords, isHebrewLetter } from './hebrew';
+import type { FormCount, Tanakh, VerseRef } from './tanakh';
+
+export type Link = 'ben' | 'bat' | '';
+
+export interface StudyInput {
+  given: string;     // the person's own Hebrew name
+  parent: string;    // a parent's Hebrew name, or ''
+  link: Link;        // how the two are joined
+  english: string;   // the name in English letters, if the person gave it
+}
+
+export interface Unit {
+  key: string;                 // stable id for the page
+  kind: 'word' | 'phrase';
+  role: 'given' | 'parent';
+  words: string[];             // one word, or the words of a phrase
+  label: string;               // as written
+  gematria: number;
+  verses: number[];            // verses with the exact word or phrase
+  prefixed: FormCount[];       // word units only: forms with a prefix attached
+  plural?: { label: string; verses: number[] }; // בני / בנות form of a בן / בת name
+  first: VerseRef | null;      // where it first stands in Tanakh
+  byBook: number[];
+}
+
+export interface Meeting {
+  a: string;
+  b: string;
+  same: number[];
+  adjacent: [number, number][];
+}
+
+export interface Study {
+  input: StudyInput;
+  full: string;                // the whole name as written, e.g. משה בן עמרם
+  letters: { ch: string; role: 'given' | 'link' | 'parent' | 'space' }[];
+  units: Unit[];
+  meetings: Meeting[];
+  patronymic: { label: string; verses: number[] } | null;
+  nameVerses: number[];        // verses that open and close like the given name
+  gematria: { given: number; parent: number; total: number; katan: number };
+}
+
+const LINK_WORD: Record<Link, string> = { ben: 'בן', bat: 'בת', '': '' };
+
+export function cleanInput(raw: Partial<StudyInput>): StudyInput {
+  const given = hebrewWords(raw.given ?? '').join(' ');
+  const parent = hebrewWords(raw.parent ?? '').join(' ');
+  const link: Link = parent ? (raw.link === 'bat' ? 'bat' : 'ben') : '';
+  return { given, parent, link, english: (raw.english ?? '').trim().slice(0, 80) };
+}
+
+export function fullName(input: StudyInput): string {
+  return [input.given, LINK_WORD[input.link], input.parent].filter(Boolean).join(' ');
+}
+
+function wordUnit(t: Tanakh, word: string, role: 'given' | 'parent'): Unit {
+  const verses = t.word(word);
+  const prefixed = t.prefixed(word);
+  const firstId = verses[0] ?? Math.min(...prefixed.map(f => f.verses[0]).filter(v => v !== undefined), Infinity);
+  return {
+    key: `w-${word}`, kind: 'word', role, words: [word], label: word,
+    gematria: gematria(word), verses, prefixed,
+    first: Number.isFinite(firstId) ? t.ref(firstId) : null,
+    byBook: t.byBook(verses),
+  };
+}
+
+function phraseUnit(t: Tanakh, words: string[], role: 'given' | 'parent'): Unit {
+  const verses = t.phrase(words);
+  const unit: Unit = {
+    key: `p-${words.join('-')}`, kind: 'phrase', role, words, label: words.join(' '),
+    gematria: gematria(words.join('')), verses, prefixed: [],
+    first: verses.length ? t.ref(verses[0]) : null,
+    byBook: t.byBook(verses),
+  };
+  // "Son of X" names have a plural the Tanakh uses of a whole people: בני ציון.
+  const plural = words[0] === 'בן' ? 'בני' : words[0] === 'בת' ? 'בנות' : null;
+  if (plural) {
+    const pw = [plural, ...words.slice(1)];
+    unit.plural = { label: pw.join(' '), verses: t.phrase(pw) };
+  }
+  return unit;
+}
+
+export function buildStudy(t: Tanakh, raw: Partial<StudyInput>): Study {
+  const input = cleanInput(raw);
+  const givenWords = input.given ? input.given.split(' ') : [];
+  const parentWords = input.parent ? input.parent.split(' ') : [];
+
+  const units: Unit[] = [];
+  const seen = new Set<string>();
+  const addWords = (words: string[], role: 'given' | 'parent') => {
+    for (const w of words) {
+      if (CONNECTORS.has(w) || seen.has(w) || w.length < 2) continue;
+      seen.add(w);
+      units.push(wordUnit(t, w, role));
+    }
+  };
+  if (givenWords.length > 1) units.push(phraseUnit(t, givenWords, 'given'));
+  addWords(givenWords, 'given');
+  addWords(parentWords, 'parent');
+
+  const wordUnits = units.filter(u => u.kind === 'word');
+  const meetings: Meeting[] = [];
+  for (let i = 0; i < wordUnits.length; i++) {
+    for (let j = i + 1; j < wordUnits.length; j++) {
+      const { same, adjacent } = t.together(wordUnits[i].verses, wordUnits[j].verses);
+      if (same.length || adjacent.length) meetings.push({ a: wordUnits[i].label, b: wordUnits[j].label, same, adjacent });
+    }
+  }
+
+  const full = fullName(input);
+  const letters: Study['letters'] = [];
+  const push = (s: string, role: 'given' | 'link' | 'parent') => {
+    if (!s) return;
+    if (letters.length) letters.push({ ch: ' ', role: 'space' });
+    for (const ch of s) letters.push(isHebrewLetter(ch) ? { ch, role } : { ch: ' ', role: 'space' });
+  };
+  push(input.given, 'given');
+  push(LINK_WORD[input.link], 'link');
+  push(input.parent, 'parent');
+
+  return {
+    input, full, letters, units, meetings,
+    patronymic: input.parent ? { label: full, verses: t.phrase(full.split(' ')) } : null,
+    nameVerses: input.given ? t.nameVerses(input.given) : [],
+    gematria: {
+      given: gematria(input.given),
+      parent: gematria(input.parent),
+      total: gematria(input.given) + gematria(input.parent),
+      katan: gematriaKatan(input.given),
+    },
+  };
+}
+
+/** Order candidate verses for a name: Psalms first (the usual custom), then Torah, then the rest. */
+export function rankNameVerses(t: Tanakh, ids: number[], nameWords: string[]): VerseRef[] {
+  const wanted = nameWords.filter(w => !CONNECTORS.has(w));
+  const score = (v: VerseRef) => {
+    const words = v.text.split(' ');
+    const holdsName = wanted.some(w => words.includes(w)) ? 0 : 1;
+    const shelf = v.bookEn === 'Psalms' ? 0 : v.section === 'Torah' ? 1 : 2;
+    return holdsName * 10 + shelf;
+  };
+  return ids.map(id => t.ref(id)).sort((a, b) => score(a) - score(b) || a.id - b.id);
+}

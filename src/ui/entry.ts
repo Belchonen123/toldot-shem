@@ -1,0 +1,196 @@
+// The first page: write a name.
+import type { BirthInput } from '../lib/calendar';
+import { hebrewWords } from '../lib/hebrew';
+import { suggestHebrew } from '../lib/sefaria';
+import type { Link, StudyInput } from '../lib/study';
+import { el, he, replace } from './dom';
+import { halo, reveal } from './letters';
+
+export interface EntryValues extends StudyInput { birth: BirthInput | null }
+
+export interface EntryDeps {
+  initial: Partial<EntryValues>;
+  onSubmit: (v: EntryValues) => void;
+}
+
+const BOARD = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט', 'י', 'כ', 'ך', 'ל', 'מ', 'ם', 'נ', 'ן', 'ס', 'ע', 'פ', 'ף', 'צ', 'ץ', 'ק', 'ר', 'ש', 'ת'];
+const EXAMPLES: { given: string; parent: string; link: Link; english: string }[] = [
+  { given: 'משה', parent: 'עמרם', link: 'ben', english: 'Moshe ben Amram' },
+  { given: 'רחל', parent: 'לבן', link: 'bat', english: 'Rachel bat Lavan' },
+  { given: 'דוד', parent: 'ישי', link: 'ben', english: 'David ben Yishai' },
+];
+const DEFAULT_TITLE = 'תולדות שם';
+
+export function entryPage(deps: EntryDeps): HTMLElement {
+  const init = deps.initial;
+  const previewGiven = el('span', { class: 'name-line name-given' }, DEFAULT_TITLE);
+  const previewParent = el('span', { class: 'name-line name-parent' });
+  const preview = he('p', { class: 'name preview', 'aria-hidden': 'true' }, previewGiven, previewParent);
+
+  const given = he('input', { id: 'given', name: 'given', type: 'text', autocomplete: 'off', spellcheck: 'false', required: true, value: init.given ?? '', 'aria-describedby': 'given-help given-error' });
+  const parent = he('input', { id: 'parent', name: 'parent', type: 'text', autocomplete: 'off', spellcheck: 'false', value: init.parent ?? '' });
+  const linkSel = el('select', { id: 'link', name: 'link', 'aria-label': 'Son of or daughter of' },
+    el('option', { value: 'ben', selected: init.link !== 'bat' }, 'בן  son of'),
+    el('option', { value: 'bat', selected: init.link === 'bat' }, 'בת  daughter of'));
+  const english = el('input', { id: 'english', name: 'english', type: 'text', autocomplete: 'off', maxlength: '80', value: init.english ?? '' });
+
+  const b = init.birth;
+  const iso = b ? `${b.year}-${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}` : '';
+  const date = el('input', { id: 'birth', name: 'birth', type: 'date', 'aria-label': 'Date of birth', min: '1800-01-01', max: '2200-12-31', value: iso });
+  const sunset = el('input', { id: 'sunset', name: 'sunset', type: 'checkbox', checked: b?.afterSunset });
+  const cycle = el('select', { id: 'cycle', name: 'cycle' },
+    el('option', { value: 'diaspora', selected: !b?.israel }, 'Outside Israel'),
+    el('option', { value: 'israel', selected: b?.israel }, 'In Israel'));
+
+  const error = el('p', { class: 'field-error', id: 'given-error', role: 'alert' });
+  const suggestions = el('div', { class: 'suggestions', 'aria-live': 'polite' });
+
+  let active: HTMLInputElement = given;
+  const refresh = () => {
+    const g = hebrewWords(given.value).join(' ');
+    const p = hebrewWords(parent.value).join(' ');
+    previewGiven.textContent = g || DEFAULT_TITLE;
+    previewParent.textContent = g && p ? `${linkSel.value === 'bat' ? 'בת' : 'בן'} ${p}` : '';
+    preview.classList.toggle('typed', Boolean(g));
+    error.textContent = '';
+  };
+
+  // A name typed in English letters: ask Sefaria for Hebrew spellings.
+  let timer = 0;
+  let asked = '';
+  const suggest = () => {
+    const raw = given.value.trim();
+    window.clearTimeout(timer);
+    if (!/^[A-Za-z][A-Za-z '\-]{1,30}$/.test(raw)) { replace(suggestions); return; }
+    timer = window.setTimeout(async () => {
+      asked = raw;
+      replace(suggestions, el('p', { class: 'loading' }, 'Looking for Hebrew spellings on Sefaria'));
+      try {
+        const list = await suggestHebrew(raw);
+        if (asked !== raw) return;
+        replace(suggestions, list.length
+          ? [el('span', { class: 'suggest-label' }, 'Did you mean'),
+            ...list.map(s => el('button', { type: 'button', class: 'chip', onclick: () => {
+              given.value = s.he;
+              if (!english.value) english.value = raw;
+              replace(suggestions); refresh(); given.focus();
+            } }, he('span', null, s.he), ` ${s.en}`))]
+          : el('p', { class: 'fine' }, 'Sefaria has no biblical figure under that spelling. Open the letter board to write the name in Hebrew.'));
+      } catch {
+        if (asked === raw) replace(suggestions, el('p', { class: 'fine' }, 'Sefaria did not answer. Open the letter board to write the name in Hebrew.'));
+      }
+    }, 550);
+  };
+
+  given.addEventListener('input', () => { refresh(); suggest(); });
+  parent.addEventListener('input', refresh);
+  linkSel.addEventListener('change', refresh);
+  given.addEventListener('focus', () => { active = given; });
+  parent.addEventListener('focus', () => { active = parent; });
+
+  const insert = (text: string) => {
+    const start = active.selectionStart ?? active.value.length, end = active.selectionEnd ?? active.value.length;
+    active.value = active.value.slice(0, start) + text + active.value.slice(end);
+    active.focus();
+    active.setSelectionRange(start + text.length, start + text.length);
+    refresh();
+  };
+  const erase = () => {
+    const start = active.selectionStart ?? active.value.length, end = active.selectionEnd ?? active.value.length;
+    if (start === end && start === 0) return;
+    const from = start === end ? start - 1 : start;
+    active.value = active.value.slice(0, from) + active.value.slice(end);
+    active.focus();
+    active.setSelectionRange(from, from);
+    refresh();
+  };
+
+  const board = el('div', { class: 'board', id: 'board', hidden: true },
+    he('div', { class: 'board-keys' }, BOARD.map(ch => el('button', { type: 'button', class: 'key', 'aria-label': `Letter ${ch}`, onclick: () => insert(ch) }, ch))),
+    el('div', { class: 'board-row' },
+      el('button', { type: 'button', class: 'key wide', onclick: () => insert(' ') }, 'Space'),
+      el('button', { type: 'button', class: 'key wide', onclick: erase }, 'Delete')),
+    el('p', { class: 'fine' }, 'Letters go into the field you used last: the name, or the parent’s name.'));
+  const boardToggle = el('button', {
+    type: 'button', class: 'text-button', 'aria-expanded': 'false', 'aria-controls': 'board',
+    onclick: () => {
+      board.hidden = !board.hidden;
+      boardToggle.setAttribute('aria-expanded', String(!board.hidden));
+      boardToggle.textContent = board.hidden ? 'Open the letter board' : 'Close the letter board';
+    },
+  }, 'Open the letter board');
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    const g = hebrewWords(given.value).join(' ');
+    if (!g) {
+      error.textContent = /[A-Za-z]/.test(given.value)
+        ? 'Write the name in Hebrew letters. Pick a suggested spelling, or open the letter board.'
+        : 'Write a Hebrew name to study.';
+      given.focus();
+      return;
+    }
+    let birth: BirthInput | null = null;
+    if (date.value) {
+      const [y, m, d] = date.value.split('-').map(Number);
+      birth = { year: y, month: m, day: d, afterSunset: sunset.checked, israel: cycle.value === 'israel' };
+    }
+    deps.onSubmit({
+      given: g,
+      parent: hebrewWords(parent.value).join(' '),
+      link: linkSel.value === 'bat' ? 'bat' : 'ben',
+      english: english.value.trim(),
+      birth,
+    });
+  };
+
+  const useExample = (x: (typeof EXAMPLES)[number]) => {
+    given.value = x.given; parent.value = x.parent; linkSel.value = x.link; english.value = x.english;
+    refresh();
+    given.focus();
+  };
+
+  const form = el('form', { class: 'entry-form', novalidate: true, onsubmit: submit },
+    el('div', { class: 'field' },
+      el('label', { for: 'given' }, 'Hebrew name'),
+      given,
+      el('p', { class: 'help', id: 'given-help' }, 'In Hebrew letters. No Hebrew keyboard? Type the name in English for suggestions, or ', boardToggle, '.'),
+      suggestions,
+      error),
+    board,
+    el('div', { class: 'field' },
+      el('label', { for: 'parent' }, 'A parent’s Hebrew name ', el('span', { class: 'optional' }, 'optional')),
+      el('div', { class: 'joined' }, linkSel, parent)),
+    el('div', { class: 'field' },
+      el('label', { for: 'english' }, 'The name in English letters ', el('span', { class: 'optional' }, 'optional')),
+      english,
+      el('p', { class: 'help' }, 'Shown on the cover, the way you spell it.')),
+    el('fieldset', { class: 'field birth-fields' },
+      el('legend', null, 'Date of birth ', el('span', { class: 'optional' }, 'optional')),
+      el('div', { class: 'birth-row' },
+        date,
+        el('label', { class: 'check', for: 'sunset' }, sunset, 'Born after sunset'),
+        el('label', { class: 'inline', for: 'cycle' }, 'Torah readings as read', cycle)),
+      el('p', { class: 'help' }, 'Adds the Hebrew date, the Torah portion of that week and the Zohar on it. The date stays on this device.')),
+    el('button', { type: 'submit', class: 'primary' }, 'Study this name'),
+    el('p', { class: 'examples' }, 'Or begin with ',
+      EXAMPLES.flatMap((x, i) => [i ? ', ' : '', el('button', { type: 'button', class: 'text-button', onclick: () => useExample(x) }, he('span', null, `${x.given} ${x.link === 'bat' ? 'בת' : 'בן'} ${x.parent}`))]), '.'),
+  );
+
+  const stage = el('div', { class: 'cover-stage' }, halo(), preview);
+  reveal(stage);
+  const page = el('div', { class: 'entry' },
+    el('header', { class: 'entry-mast' }, el('span', null, 'Toldot Shem'), el('span', { class: 'mast-sub' }, 'the generations of a name')),
+    el('main', null,
+      stage,
+      el('h1', { class: 'entry-title' }, 'Study a Hebrew name'),
+      el('p', { class: 'entry-lede' },
+        'Write a name and read it the old way: letter by letter in the Zohar, word by word through Tanakh, and by the day it was given. Every passage comes from Sefaria with its reference.'),
+      form,
+      el('p', { class: 'entry-privacy' },
+        'The name is sent to Sefaria to find its sources. Nothing else leaves this device.'),
+    ),
+  );
+  refresh();
+  return page;
+}

@@ -55,7 +55,23 @@ npm run dev        # http://localhost:5173
 npm run build      # static site in dist/
 ```
 
-The build is a static site with a relative base, so it runs from any folder. Pushing to `main` tests, builds and publishes it to GitHub Pages (`.github/workflows/pages.yml`).
+The build is a static site with a relative base, so it runs from any folder.
+
+### Publish
+
+```
+npm run build:pages   # runs the tests, builds, and rewrites docs/
+```
+
+GitHub Pages serves the `docs/` folder of the `main` branch, so the site changes when a commit that touches `docs/` is merged. Commit `docs/` together with the source change that produced it.
+
+### One file, no server
+
+```
+npm run build:single  # dist-single/Toldot Shem.html
+```
+
+The whole app in one HTML file that opens with a double-click. It still fetches passages from Sefaria, so it needs a connection.
 
 ### A paid build
 

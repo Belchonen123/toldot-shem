@@ -1,0 +1,266 @@
+{
+ "built": "2026-12-23",
+ "source": "Sefaria index record for the Zohar (sefaria.org/api/v2/raw/index/Zohar)",
+ "sections": [
+  {
+   "en": "Introduction",
+   "he": "הקדמה",
+   "chapters": 34
+  },
+  {
+   "en": "Bereshit",
+   "he": "בראשית",
+   "chapters": 102
+  },
+  {
+   "en": "Noach",
+   "he": "נח",
+   "chapters": 44
+  },
+  {
+   "en": "Lech Lecha",
+   "he": "לך לך",
+   "chapters": 35
+  },
+  {
+   "en": "Vayera",
+   "he": "וירא",
+   "chapters": 36
+  },
+  {
+   "en": "Chayei Sara",
+   "he": "חיי שרה",
+   "chapters": 27
+  },
+  {
+   "en": "Toldot",
+   "he": "תולדות",
+   "chapters": 19
+  },
+  {
+   "en": "Vayetzei",
+   "he": "ויצא",
+   "chapters": 43
+  },
+  {
+   "en": "Vayishlach",
+   "he": "וישלח",
+   "chapters": 30
+  },
+  {
+   "en": "Vayeshev",
+   "he": "וישב",
+   "chapters": 25
+  },
+  {
+   "en": "Miketz",
+   "he": "מקץ",
+   "chapters": 15
+  },
+  {
+   "en": "Vayigash",
+   "he": "ויגש",
+   "chapters": 12
+  },
+  {
+   "en": "Vayechi",
+   "he": "ויחי",
+   "chapters": 86
+  },
+  {
+   "en": "Shemot",
+   "he": "שמות",
+   "chapters": 52
+  },
+  {
+   "en": "Vaera",
+   "he": "וארא",
+   "chapters": 22
+  },
+  {
+   "en": "Bo",
+   "he": "בא",
+   "chapters": 17
+  },
+  {
+   "en": "Beshalach",
+   "he": "בשלח",
+   "chapters": 34
+  },
+  {
+   "en": "Yitro",
+   "he": "יתרו",
+   "chapters": 35
+  },
+  {
+   "en": "Mishpatim",
+   "he": "משפטים",
+   "chapters": 30
+  },
+  {
+   "en": "Terumah",
+   "he": "תרומה",
+   "chapters": 98
+  },
+  {
+   "en": "Sifra DiTzniuta",
+   "he": "ספרא דצניעותא",
+   "chapters": 6
+  },
+  {
+   "en": "Tetzaveh",
+   "he": "תצוה",
+   "chapters": 18
+  },
+  {
+   "en": "Ki Tisa",
+   "he": "כי תשא",
+   "chapters": 12
+  },
+  {
+   "en": "Vayakhel",
+   "he": "ויקהל",
+   "chapters": 43
+  },
+  {
+   "en": "Pekudei",
+   "he": "פקודי",
+   "chapters": 63
+  },
+  {
+   "en": "Vayikra",
+   "he": "ויקרא",
+   "chapters": 67
+  },
+  {
+   "en": "Tzav",
+   "he": "צו",
+   "chapters": 30
+  },
+  {
+   "en": "Shmini",
+   "he": "שמיני",
+   "chapters": 16
+  },
+  {
+   "en": "Tazria",
+   "he": "תזריע",
+   "chapters": 35
+  },
+  {
+   "en": "Metzora",
+   "he": "מצורע",
+   "chapters": 16
+  },
+  {
+   "en": "Achrei Mot",
+   "he": "אחרי מות",
+   "chapters": 75
+  },
+  {
+   "en": "Kedoshim",
+   "he": "קדושים",
+   "chapters": 21
+  },
+  {
+   "en": "Emor",
+   "he": "אמור",
+   "chapters": 51
+  },
+  {
+   "en": "Behar",
+   "he": "בהר",
+   "chapters": 14
+  },
+  {
+   "en": "Bechukotai",
+   "he": "בחקותי",
+   "chapters": 16
+  },
+  {
+   "en": "Bamidbar",
+   "he": "במדבר",
+   "chapters": 8
+  },
+  {
+   "en": "Nasso",
+   "he": "נשא",
+   "chapters": 23
+  },
+  {
+   "en": "Idra Rabba",
+   "he": "האדרא רבא",
+   "chapters": 52
+  },
+  {
+   "en": "Beha'alotcha",
+   "he": "בהעלותך",
+   "chapters": 27
+  },
+  {
+   "en": "Sh'lach",
+   "he": "שלח לך",
+   "chapters": 46
+  },
+  {
+   "en": "Korach",
+   "he": "קרח",
+   "chapters": 14
+  },
+  {
+   "en": "Chukat",
+   "he": "חקת",
+   "chapters": 12
+  },
+  {
+   "en": "Balak",
+   "he": "בלק",
+   "chapters": 47
+  },
+  {
+   "en": "Pinchas",
+   "he": "פנחס",
+   "chapters": 129
+  },
+  {
+   "en": "Matot",
+   "he": "מטות",
+   "chapters": 1
+  },
+  {
+   "en": "Vaetchanan",
+   "he": "ואתחנן",
+   "chapters": 32
+  },
+  {
+   "en": "Eikev",
+   "he": "עקב",
+   "chapters": 6
+  },
+  {
+   "en": "Shoftim",
+   "he": "שופטים",
+   "chapters": 5
+  },
+  {
+   "en": "Ki Teitzei",
+   "he": "כי תצא",
+   "chapters": 30
+  },
+  {
+   "en": "Vayeilech",
+   "he": "וילך",
+   "chapters": 9
+  },
+  {
+   "en": "Ha'Azinu",
+   "he": "האזינו",
+   "chapters": 17
+  },
+  {
+   "en": "Idra Zuta",
+   "he": "האדרא זוטא",
+   "chapters": 43
+  }
+ ]
+}
