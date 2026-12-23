@@ -210,6 +210,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar-button.strong:hover { background: #f2cf8f; color: var(--night); }
 .copied { font-size: 0.8125rem; color: var(--gold); }
 
+.skip {
+  position: absolute; left: 0.75rem; top: -4rem; z-index: 30;
+  background: var(--gold); color: var(--night); padding: 0.6rem 0.9rem; border-radius: 6px;
+  font-family: var(--sans); font-size: 0.875rem; font-weight: 600; text-decoration: none;
+}
+.skip:focus { top: 0.5rem; }
+
 .throttle {
   position: sticky; top: 3.3rem; z-index: 15; margin: 0; padding: 0.55rem 1rem; text-align: center;
   background: var(--gold); color: var(--night); font-family: var(--sans); font-size: 0.875rem; font-weight: 500;
@@ -463,7 +470,7 @@ mark { color: inherit; background: linear-gradient(transparent 58%, rgba(230, 19
 @media print {
   html, body { background: #fff; }
   body { font-size: 11.5pt; }
-  .bar, .throttle, .rail, .cover-hint, .quiet-button, .text-button, .more, .table-view, .birth.invite, .loading, .failed, .panel-note { display: none !important; }
+  .bar, .skip, .throttle, .rail, .cover-hint, .quiet-button, .text-button, .more, .table-view, .birth.invite, .loading, .failed, .panel-note { display: none !important; }
   .cover { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: var(--night); break-after: page; padding-bottom: 2rem; }
   .letter, .pre .letter { opacity: 1; transform: none; transition: none; }
   .halo-rays line, .pre .halo-rays line { stroke-dashoffset: 0; transition: none; }

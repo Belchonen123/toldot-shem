@@ -78,6 +78,7 @@ export function studyPage(study: Study, deps: StudyDeps): HTMLElement {
   };
 
   const page = el('div', { class: 'study' },
+    el('a', { class: 'skip', href: '#whole', onclick: jump('#whole') }, 'Skip the letters and go to the report'),
     bar,
     notice,
     cover(study),
