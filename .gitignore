@@ -1,0 +1,6 @@
+.lineage-cache.json
+node_modules
+dist
+*.log
+.vite
+.claude

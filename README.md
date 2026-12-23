@@ -1,0 +1,70 @@
+# Toldot Shem · תולדות שם
+
+Study a Hebrew name: letter by letter in the Zohar, word by word through Tanakh, and by the day it was given.
+
+You write a name. The app returns a study of it, with every passage fetched live from [Sefaria](https://www.sefaria.org) and shown with its reference, edition and licence.
+
+## What a study contains
+
+| Section | What it shows | Where it comes from |
+|---|---|---|
+| The letters | The name set in large letters. Choose one to read how that letter came before the Holy One asking that the world be created through her. | Zohar, Introduction 6:22-39, fetched live. English: Soncino, 1933, public domain. |
+| The whole name | The name as written, how it is taken apart, and its letters as numbers. | Computed in the browser. |
+| Each word | How many verses of Tanakh hold the word, book by book; where it first stands; forms with a prefix; other spellings. | A bundled index of the Tanakh (see below). Verses themselves are fetched live. |
+| Who carried the name | The person or place Sefaria files under that name, the family, and the line of descent Sefaria records. | Sefaria topic pages and their parent and child links. |
+| In the Zohar, Mishnah, Talmud, Midrash | The passages Sefaria's search ranks first for the exact spelling. | Sefaria search, then each passage fetched live. |
+| Where the names meet | Verses that hold two words of the name, or neighbouring verses that hold one each; and how the people stand to each other by descent. | The bundled index and the lineage data. |
+| A verse for the name | Verses that open with the first letter of the name and close with its last, with the source of the custom. | Rashi on Micah 6:9, fetched live; candidates from the bundled index. |
+| The day of birth | The Hebrew date, the Torah portion of that week, how the Zohar opens that portion, coming Hebrew birthdays (with a calendar file), and the age of mitzvot. | [Hebcal](https://github.com/hebcal/hebcal-es6), running in the browser. |
+| How the name was checked | The method, the counts, and the licence of every part. | |
+
+## Rules the app keeps
+
+1. **Nothing from memory.** Every Torah passage is pulled from Sefaria while you read and carries its reference. The only prose the app writes about a source is the two-line summary beside each letter, which is marked as adapted and always sits above the full passage.
+2. **The licence decides.** Each edition Sefaria returns carries a licence. Public domain and CC0 are shown; CC-BY and CC-BY-SA are shown with credit; CC-BY-NC is shown with credit in this free build only; anything unknown or copyrighted is linked and not copied. That is why the Aramaic of the Zohar is a link and its 1933 English is on the page. See `src/lib/license.ts`.
+3. **One request at a time.** All calls to Sefaria go through one queue: serial, spaced, cached for the session, retried when the server is busy, and slowed down when Sefaria answers "too many requests". See `src/lib/sefaria.ts`.
+4. **The birth date stays on the device.** Dates are computed locally. The page address holds the name, so a study can be shared; it never holds the date.
+5. **Counts are not claims.** A count shows where a spelling occurs. It does not establish anyone's ancestry, and nothing in the app is a ruling of halakhah.
+
+## The checks
+
+```
+npm test             # 96 offline checks
+npm run verify:live  # 7 checks against Sefaria itself, about 30 seconds
+```
+
+The offline suite starts from a printed name study used as the reference for this build. That study reports, for one edition of the Tanakh, 23,206 verse records and these counts: ציון 108, חזקיהו 66, יחזקיהו 36, חזקיה 8, אברהם 128, בני ציון 2, and no verse with the phrase בן ציון. `tests/tanakh.test.ts` asserts every one of them against the index this app builds.
+
+The live suite fetches each of the sixteen Zohar paragraphs the app points to and confirms that all twenty-two letters are named where the app says they are, that the editions still carry the licences the app relies on, and that Hebcal and Sefaria name the same Torah portion this week.
+
+## Data that ships with the app
+
+| File | Contents | Source and licence |
+|---|---|---|
+| `public/data/tanakh.json` | The Tanakh reduced to consonants: vowel and cantillation marks removed, editors' footnotes removed, words split at punctuation. | *Miqra according to the Masorah* (Dovi and contributors, Hebrew Wikisource), **CC-BY-SA**, taken from the Sefaria Export. The reduced text is a derived work under the same licence. |
+| `public/data/lineage.json` | 229 biblical figures with their recorded parents. | Parent and child links from Sefaria's topic pages. |
+| `public/data/zohar-sections.json` | The sections of the Zohar as Sefaria arranges them. | Sefaria's index record for the Zohar. |
+
+Rebuild them with `npm run data:tanakh`, `npm run data:lineage` and `npm run data:zohar`. The lineage build makes about 250 requests to Sefaria, one at a time and more than a second apart; run it rarely.
+
+## Run it
+
+```
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # static site in dist/
+```
+
+The build is a static site with a relative base, so it runs from any folder. Pushing to `main` tests, builds and publishes it to GitHub Pages (`.github/workflows/pages.yml`).
+
+### A paid build
+
+Set `VITE_COMMERCIAL=true` at build time. Editions under a non-commercial licence then become links instead of text. Nothing else changes.
+
+## Licences
+
+- **Code:** GPL-2.0-or-later, because the app bundles `@hebcal/core`, which is GPL-2.0.
+- **Fonts:** Frank Ruhl Libre, Newsreader and DM Sans, each under the SIL Open Font Licence 1.1.
+- **Texts:** each passage is shown under the licence of its edition, named beside it. See [NOTICE.md](NOTICE.md).
+
+Texts from Sefaria. Dates from Hebcal. Free and open source.
