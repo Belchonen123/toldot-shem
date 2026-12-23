@@ -6,6 +6,7 @@ import './style.css';
 
 import type { BirthInput } from './lib/calendar';
 import { Lineage, type LineageData } from './lib/lineage';
+import { leavePage } from './lib/sefaria';
 import { buildStudy, cleanInput, type StudyInput } from './lib/study';
 import { Tanakh, type TanakhData } from './lib/tanakh';
 import type { ZoharSection } from './lib/zohar';
@@ -118,6 +119,7 @@ async function showStudy(): Promise<void> {
 }
 
 function route(): void {
+  leavePage(); // requests the last page still had waiting are not worth sending
   if (readHash()) void showStudy(); else showEntry();
 }
 

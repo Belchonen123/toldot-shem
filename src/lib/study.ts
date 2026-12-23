@@ -93,9 +93,9 @@ export function buildStudy(t: Tanakh, raw: Partial<StudyInput>): Study {
 
   const units: Unit[] = [];
   const seen = new Set<string>();
-  const addWords = (words: string[], role: 'given' | 'parent') => {
+  const addWords = (words: string[], role: 'given' | 'parent', everything = false) => {
     for (const w of words) {
-      if (CONNECTORS.has(w) || seen.has(w) || w.length < 2) continue;
+      if (seen.has(w) || (!everything && (CONNECTORS.has(w) || w.length < 2))) continue;
       seen.add(w);
       units.push(wordUnit(t, w, role));
     }
@@ -103,6 +103,8 @@ export function buildStudy(t: Tanakh, raw: Partial<StudyInput>): Study {
   if (givenWords.length > 1) units.push(phraseUnit(t, givenWords, 'given'));
   addWords(givenWords, 'given');
   addWords(parentWords, 'parent');
+  // A name that is only a joining word or a single letter still deserves a study.
+  if (!units.some(u => u.kind === 'word')) addWords(givenWords, 'given', true);
 
   const wordUnits = units.filter(u => u.kind === 'word');
   const meetings: Meeting[] = [];

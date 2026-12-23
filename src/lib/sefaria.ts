@@ -33,6 +33,13 @@ let tail: Promise<unknown> = Promise.resolve();
 let lastCall = 0;
 let calls = 0;
 let gap = pace.gap;
+let visit = 0;
+
+/**
+ * Call when the reader moves to another page: requests still waiting in the
+ * queue for the old page are dropped instead of being sent.
+ */
+export function leavePage(): void { visit++; }
 export const callCount = (): number => calls;
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -53,8 +60,10 @@ async function request<T>(key: string, url: string, init?: RequestInit, persist 
   const stored = persist ? readStore(key) : undefined;
   if (stored !== undefined) { memory.set(key, stored); return stored as T; }
 
+  const asked = visit;
   const run = async (): Promise<T> => {
     if (memory.has(key)) return memory.get(key) as T;
+    if (asked !== visit) throw new SefariaError('The reader left this page');
     let lastError: SefariaError = new SefariaError('Sefaria did not answer');
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
       let limited = false;

@@ -235,6 +235,7 @@ function topicBlock(unit: Unit, ctx: Ctx): HTMLElement {
       if (!topic.isPerson) return;
       // Walk up the line one generation at a time until Sefaria records no parent.
       for (let i = 0; i < 80; i++) {
+        if (!host.isConnected) return; // the reader moved on
         const open = ctx.lineage.openEnd(topic.slug);
         if (!open) break;
         try { note(await getTopic(open)); }

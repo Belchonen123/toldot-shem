@@ -96,6 +96,12 @@ describe('input handling', () => {
     expect(s.units[0].first).toBeNull();
   });
 
+  it('still studies a name that is only a joining word or one letter', () => {
+    expect(buildStudy(t, { given: 'בן' }).units.map(u => u.label)).toEqual(['בן']);
+    expect(buildStudy(t, { given: 'א' }).units.map(u => u.label)).toEqual(['א']);
+    expect(buildStudy(t, { given: 'בן', parent: 'אברהם', link: 'ben' }).units.map(u => u.label)).toEqual(['אברהם']);
+  });
+
   it('does not study a word twice', () => {
     const s = buildStudy(t, { given: 'אברהם', parent: 'אברהם', link: 'ben' });
     expect(s.units.map(u => u.label)).toEqual(['אברהם']);

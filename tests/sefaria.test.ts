@@ -2,7 +2,7 @@
 // a time, cached, retried when the server is busy, and never shows an edition
 // whose licence is unknown.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callCount, getText, lookupName, onThrottle, search, setFetcher, setPacing, SefariaError, titleNames } from '../src/lib/sefaria';
+import { callCount, getText, leavePage, lookupName, onThrottle, search, setFetcher, setPacing, SefariaError, titleNames } from '../src/lib/sefaria';
 
 type Reply = { status?: number; body: unknown };
 function fake(replies: (url: string, init?: RequestInit) => Reply) {
@@ -81,6 +81,19 @@ describe('the queue', () => {
     expect(net.log[2].at - net.log[1].at).toBeGreaterThanOrEqual(140);
     setPacing({ limitWait: 5000, slowGap: 900 });
   }, 10_000);
+
+  it('drops what is still waiting when the reader leaves the page', async () => {
+    const net = fake(() => ({ body: TEXT }));
+    const first = getText('Numbers 1:1');
+    const waiting = [getText('Numbers 1:2'), getText('Numbers 1:3')];
+    waiting.forEach(p => p.catch(() => undefined));
+    await new Promise(r => setTimeout(r, 5));   // the first request is on its way
+    leavePage();
+    await expect(first).resolves.toBeTruthy();
+    for (const p of waiting) await expect(p).rejects.toBeInstanceOf(SefariaError);
+    expect(net.log).toHaveLength(1);
+    expect((await getText('Numbers 1:4')).ref).toBe(TEXT.ref);   // the new page's requests go through
+  });
 
   it('does not retry a reference that does not exist', async () => {
     let n = 0;
