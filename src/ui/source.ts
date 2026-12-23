@@ -52,7 +52,7 @@ function renderLoaded(body: HTMLElement, src: SourceText, opts: SourceOptions): 
     } else if (src.he) {
       linkedOriginal = el('p', { class: 'source-note' },
         `The ${original} is not copied here, because its edition on Sefaria (${src.he.versionTitle}) states no licence. `,
-        link(src.link, `Read the ${original} on Sefaria`), '.');
+        link(src.link, `Read the ${original} on Sefaria`, { 'aria-label': `Read the ${original} on Sefaria: ${src.ref}` }), '.');
     }
   }
   if (src.en?.shown) {
@@ -68,12 +68,12 @@ function renderLoaded(body: HTMLElement, src: SourceText, opts: SourceOptions): 
   parts.push(linkedOriginal);
 
   const longest = Math.max(src.he?.text.length ?? 0, src.en?.text.length ?? 0);
-  if (longest > max) parts.push(el('p', { class: 'source-note' }, 'The passage continues. ', link(src.link, 'Read all of it on Sefaria')));
+  if (longest > max) parts.push(el('p', { class: 'source-note' }, 'The passage continues. ', link(src.link, 'Read all of it on Sefaria', { 'aria-label': `Read all of it on Sefaria: ${src.ref}` })));
 
   const credits: Child[] = [];
   if (src.he?.shown && !opts.hideHebrew) credits.push(creditLine('Hebrew', src.he));
   if (src.en?.shown) credits.push(creditLine('English', src.en));
-  credits.push(link(src.link, 'Open on Sefaria'));
+  credits.push(link(src.link, 'Open on Sefaria', { 'aria-label': `Open on Sefaria: ${src.ref}` }));
   parts.push(el('p', { class: 'credit' }, credits));
 
   replace(body, parts);

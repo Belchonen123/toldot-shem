@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Tanakh, type TanakhData } from '../src/lib/tanakh';
-import { buildStudy, cleanInput, fullName, layoutName, rankNameVerses } from '../src/lib/study';
+import { buildStudy, cleanInput, fullName, layoutName, mitzvahKinds, rankNameVerses } from '../src/lib/study';
 
 const t = new Tanakh(JSON.parse(readFileSync('public/data/tanakh.json', 'utf8')) as TanakhData);
 const study = buildStudy(t, { given: 'בֶּן צִיּוֹן', parent: 'אברהם', link: 'ben', english: 'Ben Tzion ben Avraham' });
@@ -83,10 +83,29 @@ describe('the cover needs no Tanakh', () => {
 });
 
 describe('input handling', () => {
-  it('drops the link when there is no parent', () => {
+  it('drops the link word when there is no parent, but remembers a daughter', () => {
     const input = cleanInput({ given: 'רחל', parent: '', link: 'bat' });
     expect(input.link).toBe('');
     expect(fullName(input)).toBe('רחל');
+    expect(layoutName(input).letters.some(l => l.role === 'link')).toBe(false);
+    // The reader chose "daughter of", so the calendar answers for a daughter.
+    expect(input.kin).toBe('bat');
+    expect(mitzvahKinds(input.kin)).toEqual(['bat']);
+  });
+
+  it('does not take the form’s untouched "son of" as a choice when no parent is named', () => {
+    const input = cleanInput({ given: 'משה', parent: '', link: 'ben' });
+    expect(input.kin).toBe('');
+    expect(mitzvahKinds(input.kin)).toEqual(['bat', 'bar']);
+  });
+
+  it('reads son or daughter from the name when a parent is given', () => {
+    expect(cleanInput({ given: 'משה', parent: 'עמרם', link: 'ben' }).kin).toBe('ben');
+    expect(cleanInput({ given: 'רחל', parent: 'לבן', link: 'bat' }).kin).toBe('bat');
+    expect(mitzvahKinds('ben')).toEqual(['bar']);
+    // A study that is cleaned twice keeps what it knew.
+    const once = cleanInput({ given: 'רחל', parent: '', link: 'bat' });
+    expect(cleanInput(once).kin).toBe('bat');
   });
 
   it('keeps only Hebrew letters', () => {

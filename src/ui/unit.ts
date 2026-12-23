@@ -32,17 +32,24 @@ function bookChart(t: Tanakh, counts: number[], word: string): HTMLElement {
   const rest = () => { readout.textContent = `Most often in ${t.bookNames[top].en}: ${plural(max, 'verse')}`; };
   rest();
 
-  const cols: HTMLButtonElement[] = counts.map((n, i) => {
+  // One column per book. A book that has the word is a button; an empty book is only a gap
+  // in the picture, so a keyboard or a screen reader meets the few books that matter, not all 39.
+  const cols: HTMLButtonElement[] = [];
+  const columns = counts.map((n, i) => {
     const b = t.bookNames[i];
     const first = i === 0 || t.bookNames[i - 1].sec !== b.sec;
     const show = () => { readout.textContent = `${b.en}: ${n === 0 ? 'no verses' : plural(n, 'verse')}`; };
-    return el('button', {
-      type: 'button', class: `col${n === 0 ? ' empty' : ''}${first && i > 0 ? ' shelf-start' : ''}${i === top ? ' top' : ''}`,
-      style: `--h:${n === 0 ? 0 : Math.max(6, Math.round((n / max) * 100))}%`,
+    const cls = `col${n === 0 ? ' empty' : ''}${first && i > 0 ? ' shelf-start' : ''}${i === top ? ' top' : ''}`;
+    if (n === 0) return el('span', { class: cls, 'aria-hidden': 'true', onmouseenter: show, onmouseleave: rest });
+    const col = el('button', {
+      type: 'button', class: cls,
+      style: `--h:${Math.max(6, Math.round((n / max) * 100))}%`,
       tabindex: i === top ? '0' : '-1',
-      'aria-label': `${b.en}: ${n === 0 ? 'no verses' : plural(n, 'verse')}`,
+      'aria-label': `${b.en}: ${plural(n, 'verse')}`,
       onmouseenter: show, onfocus: show, onmouseleave: rest, onblur: rest,
     }, el('span', null));
+    cols.push(col);
+    return col;
   });
   const move = (e: KeyboardEvent) => {
     const at = cols.indexOf(e.target as HTMLButtonElement);
@@ -56,8 +63,8 @@ function bookChart(t: Tanakh, counts: number[], word: string): HTMLElement {
   };
   const bars = el('div', {
     class: 'bars', role: 'group', onkeydown: move,
-    'aria-label': `Verses with ${word} by book. Use the left and right arrow keys to move between books.`,
-  }, cols);
+    'aria-label': 'Verses with this word, book by book. The left and right arrow keys move between the books that have it.',
+  }, columns);
 
   const shelf = (sec: string, label: string) =>
     el('span', { style: `flex:${t.bookNames.filter(b => b.sec === sec).length}` }, label);
@@ -83,7 +90,7 @@ function verseIndex(t: Tanakh, ids: number[]): HTMLElement {
     const r = t.ref(id);
     let g = groups.get(r.bookEn);
     if (!g) { g = { label: r.bookEn, links: [] }; groups.set(r.bookEn, g); }
-    g.links.push(link(`https://www.sefaria.org/${r.url}`, `${r.chapter}:${r.verse}`));
+    g.links.push(link(`https://www.sefaria.org/${r.url}`, `${r.chapter}:${r.verse}`, { 'aria-label': `${r.bookEn} ${r.chapter}:${r.verse}` }));
   }
   return el('dl', { class: 'verse-index' }, [...groups.values()].flatMap(g => [el('dt', null, g.label), el('dd', null, g.links)]));
 }
@@ -232,7 +239,7 @@ function topicBlock(unit: Unit, ctx: Ctx): HTMLElement {
       el('p', { class: 'topic-title' }, he('span', null, topic.he), ' ', el('span', null, topic.en)),
       topic.description
         ? el('blockquote', { class: 'topic-desc' }, el('p', null, richText(topic.description)),
-          el('footer', null, link(topicLink(topic.slug), 'Sefaria topic page'),
+          el('footer', null, link(topicLink(topic.slug), 'Sefaria topic page', { 'aria-label': `Sefaria topic page: ${topic.en}` }),
             topic.numSources ? `, ${plural(topic.numSources, 'source')} gathered there` : ''))
         : el('p', null, link(topicLink(topic.slug), `${topic.en} on Sefaria`)),
       others.length
@@ -296,21 +303,26 @@ const SHELVES: Shelf[] = [
   { title: 'In Midrash', path: 'Midrash' },
 ];
 
-function shelfBlock(unit: Unit, shelf: Shelf): HTMLElement {
+function shelfBlock(unit: Unit, shelf: Shelf, sectionId: string, index: number): HTMLElement {
   const host = el('div', { class: 'async shelf' });
+  // Every word has an "In the Zohar" shelf with a "see every match" link. Each link is named by
+  // its own words, then its shelf, then its word, so no two are spoken alike.
+  const headingId = `${sectionId}-shelf-${index}`;
+  const moreId = `${headingId}-more`;
+  const heading = () => el('h3', { id: headingId }, shelf.title);
   const run = async () => {
-    replace(host, el('h3', null, shelf.title), loading('Searching Sefaria for this spelling'));
+    replace(host, heading(), loading('Searching Sefaria for this spelling'));
     try {
       const res = await search(unit.label, shelf.path, 30);
-      const more = link(searchLink(unit.label, shelf.path), 'See every match on Sefaria');
+      const more = link(searchLink(unit.label, shelf.path), 'See every match on Sefaria', { id: moreId, 'aria-labelledby': `${moreId} ${headingId} ${sectionId}-word` });
       if (res.hits.length === 0) {
-        replace(host, el('h3', null, shelf.title),
+        replace(host, heading(),
           el('p', { class: 'none' }, 'Sefaria’s search finds no passage with exactly this spelling here.'));
         return;
       }
       const shown = res.hits.slice(0, 5);
       replace(host,
-        el('h3', null, shelf.title),
+        heading(),
         el('p', { class: 'lead-in' },
           res.hits.length > shown.length
             ? `The ${shown.length} passages Sefaria ranks first. `
@@ -318,7 +330,7 @@ function shelfBlock(unit: Unit, shelf: Shelf): HTMLElement {
           res.hits.length > shown.length ? more : null),
         shown.map((h, i) => sourceBlock(h.ref, { open: Boolean(shelf.openFirst) && i === 0, mark: unit.words })));
     } catch (e) {
-      replace(host, el('h3', null, shelf.title), failed(e, () => void run()));
+      replace(host, heading(), failed(e, () => void run()));
     }
   };
   void run();
@@ -334,11 +346,11 @@ export function unitSection(unit: Unit, ctx: Ctx, id: string): HTMLElement {
   return el('section', { class: 'unit', id },
     el('header', { class: 'unit-head' },
       el('p', { class: 'kicker' }, kicker),
-      he('h2', { class: 'unit-word' }, unit.label),
+      he('h2', { class: 'unit-word', id: `${id}-word` }, unit.label),
       el('p', { class: 'unit-meta' }, `The letters add up to ${unit.gematria} (`, he('span', null, hebrewNumeral(unit.gematria)), ').'),
     ),
     tanakhBlock(unit, ctx),
     topicBlock(unit, ctx),
-    SHELVES.map(s => shelfBlock(unit, s)),
+    SHELVES.map((s, i) => shelfBlock(unit, s, id, i)),
   );
 }

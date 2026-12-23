@@ -4,10 +4,12 @@ import type { BirthInput } from './lib/calendar';
 import { Lineage, type LineageData } from './lib/lineage';
 import { leavePage } from './lib/sefaria';
 import { buildStudy, cleanInput, layoutName, type StudyInput } from './lib/study';
+import { linesOf } from './lib/stream';
 import { Tanakh, type TanakhData } from './lib/tanakh';
+import { breathe } from './lib/yield';
 import type { ZoharSection } from './lib/zohar';
 import { replace } from './ui/dom';
-import { entryPage, type EntryValues } from './ui/entry';
+import { entryPage } from './ui/entry';
 import { studyPage } from './ui/study';
 
 const app = document.getElementById('app')!;
@@ -26,13 +28,22 @@ async function json<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** The Tanakh index, built book by book while its file is still arriving. */
+async function loadTanakh(): Promise<Tanakh> {
+  const path = 'data/tanakh.json';
+  if (carried?.[path]) return Tanakh.load(carried[path] as TanakhData, breathe);
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`Could not load ${path}`);
+  return Tanakh.stream(linesOf(res), breathe);
+}
+
 /** The Tanakh index and the two small tables. Loaded once, reused. */
 function loadData(): Promise<Data> {
   dataPromise ??= Promise.all([
-    json<TanakhData>('data/tanakh.json'),
+    loadTanakh(),
     json<LineageData>('data/lineage.json'),
     json<{ sections: ZoharSection[] }>('data/zohar-sections.json'),
-  ]).then(async ([t, lineage, z]) => ({ tanakh: await Tanakh.load(t), lineage, zohar: z.sections }));
+  ]).then(([tanakh, lineage, z]) => ({ tanakh, lineage, zohar: z.sections }));
   dataPromise.catch(() => { dataPromise = null; });
   return dataPromise;
 }
@@ -49,7 +60,8 @@ function readHash(): StudyInput | null {
 
 function writeHash(input: StudyInput): string {
   const q = new URLSearchParams({ n: input.given });
-  if (input.parent) { q.set('p', input.parent); q.set('k', input.link || 'ben'); }
+  if (input.parent) q.set('p', input.parent);
+  if (input.kin) q.set('k', input.kin);
   if (input.english) q.set('e', input.english);
   return `#/study?${q.toString()}`;
 }
@@ -82,9 +94,8 @@ let last: StudyInput | null = null;
 function showEntry(): void {
   document.body.dataset.page = 'entry';
   document.title = 'Toldot Shem: study a Hebrew name';
-  const initial: Partial<EntryValues> = { ...(last ?? {}), birth: last ? readBirth(writeHash(last)) : null };
   replace(app, entryPage({
-    initial,
+    initial: { ...(last ?? {}), birth: last ? readBirth(writeHash(last)) : null },
     onSubmit: v => {
       const hash = writeHash(cleanInput(v));
       writeBirth(hash, v.birth);
@@ -132,7 +143,12 @@ async function showStudy(): Promise<void> {
     try {
       const data = await loadData();
       if (visit !== visits) return; // the person moved on
-      page.fill(buildStudy(data.tanakh, input), {
+      // Working out the study and drawing it are separate turns, so neither holds the page long.
+      await breathe();
+      const study = buildStudy(data.tanakh, input);
+      await breathe();
+      if (visit !== visits) return;
+      page.fill(study, {
         tanakh: data.tanakh,
         lineage: new Lineage(data.lineage),
         zoharSections: data.zohar,
@@ -153,4 +169,5 @@ function route(): void {
 }
 
 window.addEventListener('hashchange', route);
-route();
+// Reading this file and drawing the first page are two turns, not one long one.
+void breathe().then(route);

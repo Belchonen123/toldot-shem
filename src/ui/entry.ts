@@ -1,16 +1,17 @@
 // The first page: write a name.
 import type { BirthInput } from '../lib/calendar';
 import { MAX_YEAR, MIN_YEAR } from '../lib/years';
-import { hebrewWords } from '../lib/hebrew';
+import { baseLetter, hebrewWords, letterInfo } from '../lib/hebrew';
 import { suggestHebrew } from '../lib/sefaria';
 import type { Link, StudyInput } from '../lib/study';
 import { el, he, replace } from './dom';
 import { halo, reveal } from './letters';
 
-export interface EntryValues extends StudyInput { birth: BirthInput | null }
+/** What the form hands over: the name as typed, and the birth date if one was given. */
+export interface EntryValues extends Omit<StudyInput, 'kin'> { birth: BirthInput | null }
 
 export interface EntryDeps {
-  initial: Partial<EntryValues>;
+  initial: Partial<StudyInput> & { birth?: BirthInput | null };
   onSubmit: (v: EntryValues) => void;
 }
 
@@ -31,8 +32,8 @@ export function entryPage(deps: EntryDeps): HTMLElement {
   const given = he('input', { id: 'given', name: 'given', type: 'text', autocomplete: 'off', spellcheck: 'false', required: true, value: init.given ?? '', 'aria-describedby': 'given-help given-error' });
   const parent = he('input', { id: 'parent', name: 'parent', type: 'text', autocomplete: 'off', spellcheck: 'false', value: init.parent ?? '' });
   const linkSel = el('select', { id: 'link', name: 'link', 'aria-label': 'Son of or daughter of' },
-    el('option', { value: 'ben', selected: init.link !== 'bat' }, 'בן  son of'),
-    el('option', { value: 'bat', selected: init.link === 'bat' }, 'בת  daughter of'));
+    el('option', { value: 'ben', selected: init.kin !== 'bat' }, 'בן  son of'),
+    el('option', { value: 'bat', selected: init.kin === 'bat' }, 'בת  daughter of'));
   const english = el('input', { id: 'english', name: 'english', type: 'text', autocomplete: 'off', maxlength: '80', value: init.english ?? '' });
 
   const b = init.birth;
@@ -116,8 +117,10 @@ export function entryPage(deps: EntryDeps): HTMLElement {
     write(a === b ? a - 1 : a, b, '');
   };
 
+  // Each key is named in English with the letter after it: "Letter Nun נ", "Letter final Nun ן".
+  const keyName = (ch: string): string => `Letter ${baseLetter(ch) === ch ? '' : 'final '}${letterInfo(ch)?.en ?? ''} ${ch}`.replace(/ +/g, ' ');
   const board = el('div', { class: 'board', id: 'board', hidden: true },
-    he('div', { class: 'board-keys' }, BOARD.map(ch => el('button', { type: 'button', class: 'key', 'aria-label': `Letter ${ch}`, onclick: () => insert(ch) }, ch))),
+    he('div', { class: 'board-keys' }, BOARD.map(ch => el('button', { type: 'button', class: 'key', lang: 'en', 'aria-label': keyName(ch), onclick: () => insert(ch) }, he('span', null, ch)))),
     el('div', { class: 'board-row' },
       el('button', { type: 'button', class: 'key wide', onclick: () => insert(' ') }, 'Space'),
       el('button', { type: 'button', class: 'key wide', onclick: erase }, 'Delete')),

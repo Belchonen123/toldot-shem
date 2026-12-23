@@ -5,7 +5,7 @@ import { COMMERCIAL, refLink, topicLink } from '../lib/sefaria';
 import { rankNameVerses, type NameLayout, type Study } from '../lib/study';
 import { zoharLetter } from '../lib/zohar';
 import type { Tanakh } from '../lib/tanakh';
-import { el, he, link, plural, replace, type Child } from './dom';
+import { el, group, he, link, plural, replace, type Child } from './dom';
 import { sourceBlock } from './source';
 import type { Ctx } from './unit';
 
@@ -201,7 +201,7 @@ export function method(ctx: Ctx): HTMLElement {
     el('p', { class: 'kicker' }, 'Method'),
     el('h2', null, 'How the name was checked'),
     el('p', null,
-      `All ${m.verses.toLocaleString('en')} verse records of the Hebrew Tanakh in the edition “${m.edition}” were searched after removing vowel and cantillation marks and splitting words at punctuation. `,
+      `All ${group(m.verses)} verse records of the Hebrew Tanakh in the edition “${m.edition}” were searched after removing vowel and cantillation marks and splitting words at punctuation. `,
       'Totals count verses that contain the exact separate word. Forms with a prefix attached, and other spellings, are counted separately. ',
       'Two of the records (Joshua 21:36-37) are empty in this edition.'),
     el('ul', { class: 'chips' }, chips),

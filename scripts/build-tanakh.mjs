@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeTanakh } from './tanakh-file.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public', 'data', 'tanakh.json');
@@ -80,5 +81,5 @@ const out = {
   books,
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-fs.writeFileSync(OUT, JSON.stringify(out));
+writeTanakh(OUT, out);   // one book to a line, so the app can read it as it downloads
 console.log(`\n${verses} verses, ${words} words -> ${OUT} (${(fs.statSync(OUT).size / 1e6).toFixed(2)} MB)`);

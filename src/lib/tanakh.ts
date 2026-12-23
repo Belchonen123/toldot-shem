@@ -21,9 +21,14 @@ export interface VerseRef {
 
 export interface FormCount { form: string; verses: number[] }
 
+export type TanakhBook = TanakhData['books'][number];
+
+const soon = (): Promise<void> => new Promise(r => setTimeout(r, 0));
+const clock = (): number => performance.now();
+
 export class Tanakh {
   readonly meta: TanakhData['meta'];
-  readonly bookNames: { en: string; he: string; sec: string }[];
+  readonly bookNames: { en: string; he: string; sec: string }[] = [];
   private text: string[] = [];        // consonantal verse text by id
   private bookOf: Uint8Array;
   private chapterOf: Uint16Array;
@@ -31,26 +36,29 @@ export class Tanakh {
   private index = new Map<string, number[]>(); // word -> verse ids, ascending, unique
 
   /**
-   * Builds the whole index at once. In a browser use Tanakh.load instead: it
-   * does the same work one book at a time, so the page never freezes.
+   * Builds the whole index at once. In a browser use Tanakh.stream or Tanakh.load
+   * instead: they do the same work in short turns, so the page never freezes.
    */
-  constructor(data: TanakhData, indexNow = true) {
+  constructor(data: Pick<TanakhData, 'meta'> & Partial<TanakhData>, indexNow = true) {
     this.meta = data.meta;
-    this.bookNames = data.books.map(b => ({ en: b.en, he: b.he, sec: b.sec }));
     const n = data.meta.verses;
     this.bookOf = new Uint8Array(n);
     this.chapterOf = new Uint16Array(n);
     this.verseOf = new Uint16Array(n);
-    if (indexNow) for (let b = 0; b < data.books.length; b++) this.addBook(data, b);
+    if (indexNow) for (const book of data.books ?? []) {
+      const b = this.openBook(book);
+      for (let c = 0; c < book.ch.length; c++) this.addChapter(book, b, c);
+    }
   }
 
-  private addBook(data: TanakhData, b: number): void {
-    for (let c = 0; c < data.books[b].ch.length; c++) this.addChapter(data, b, c);
+  private openBook(book: TanakhBook): number {
+    this.bookNames.push({ en: book.en, he: book.he, sec: book.sec });
+    return this.bookNames.length - 1;
   }
 
-  private addChapter(data: TanakhData, b: number, c: number): void {
+  private addChapter(book: TanakhBook, b: number, c: number): void {
     let id = this.text.length;
-    for (const [v, verse] of data.books[b].ch[c].entries()) {
+    for (const [v, verse] of book.ch[c].entries()) {
       this.text.push(verse);
       this.bookOf[id] = b; this.chapterOf[id] = c + 1; this.verseOf[id] = v + 1;
       if (verse) {
@@ -64,24 +72,62 @@ export class Tanakh {
     }
   }
 
+  /** Index one book in short turns, handing the page back whenever a turn has run for `budgetMs`. */
+  private async addBook(book: TanakhBook, pause: () => Promise<void>, budgetMs: number, now: () => number, started: number): Promise<number> {
+    const b = this.openBook(book);
+    for (let c = 0; c < book.ch.length; c++) {
+      this.addChapter(book, b, c);
+      if (now() - started >= budgetMs) { await pause(); started = now(); }
+    }
+    return started;
+  }
+
   /**
-   * Index the Tanakh in short slices, handing the page back whenever a slice
-   * has run for `budgetMs`. A slow phone gets more, shorter slices; none is long.
+   * Index a Tanakh that is already in memory, in short turns. A slow phone gets
+   * more, shorter turns; none is long.
    */
   static async load(
     data: TanakhData,
-    pause: () => Promise<void> = () => new Promise(r => setTimeout(r, 0)),
+    pause: () => Promise<void> = soon,
     budgetMs = 6,
-    now: () => number = () => performance.now(),
+    now: () => number = clock,
   ): Promise<Tanakh> {
     const t = new Tanakh(data, false);
     let started = now();
-    for (let b = 0; b < data.books.length; b++) {
-      for (let c = 0; c < data.books[b].ch.length; c++) {
-        t.addChapter(data, b, c);
-        if (now() - started >= budgetMs) { await pause(); started = now(); }
+    for (const book of data.books) started = await t.addBook(book, pause, budgetMs, now, started);
+    return t;
+  }
+
+  /**
+   * Index the Tanakh while its file is still arriving. The file is written one
+   * book to a line (see scripts/tanakh-file.mjs): the first line carries the
+   * facts about the edition, each line after it one book, and the last closes
+   * the list. Each book is parsed and indexed on its own, so no single step is
+   * long, and the first books are ready before the last have downloaded.
+   */
+  static async stream(
+    lines: AsyncIterable<string>,
+    pause: () => Promise<void> = soon,
+    budgetMs = 6,
+    now: () => number = clock,
+  ): Promise<Tanakh> {
+    let t: Tanakh | null = null;
+    let closed = false;
+    for await (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (!t) {
+        if (!line.endsWith('"books":[')) throw new Error('The Tanakh index is not in the expected form');
+        t = new Tanakh(JSON.parse(`${line}]}`) as TanakhData, false);
+      } else if (line === ']}') {
+        closed = true;
+      } else {
+        const book = JSON.parse(line.endsWith(',') ? line.slice(0, -1) : line) as TanakhBook;
+        await pause();          // parsing a book is a step of its own
+        await t.addBook(book, pause, budgetMs, now, now());
       }
     }
+    if (!t || !closed || t.verseCount !== t.meta.verses) throw new Error('The Tanakh index arrived incomplete');
     return t;
   }
 

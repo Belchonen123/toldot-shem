@@ -30,10 +30,10 @@ test.describe('first page', () => {
     await page.goto('./');
     await page.getByRole('button', { name: 'Open the letter board' }).click();
     // By pointer.
-    for (const ch of ['ר', 'ח']) await page.getByRole('button', { name: `Letter ${ch}`, exact: true }).click();
+    for (const name of ['Letter Resh ר', 'Letter Chet ח']) await page.getByRole('button', { name, exact: true }).click();
     expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('given'); // focus was not pulled back to the field
     // By keyboard: the key keeps focus, so the next letter is one key press away.
-    const lamed = page.getByRole('button', { name: 'Letter ל', exact: true });
+    const lamed = page.getByRole('button', { name: 'Letter Lamed ל', exact: true });
     await lamed.focus();
     await page.keyboard.press('Enter');
     await expect(lamed).toBeFocused();
@@ -130,10 +130,13 @@ test.describe('a study', () => {
     await expect(chart.locator('.col[tabindex="0"]')).toHaveCount(1);
     await chart.locator('.col[tabindex="0"]').focus();
     await expect(chart.locator('.chart-readout')).toHaveText('Genesis: 28 verses');
+    // Only the books that have the word are stops: Genesis, I Samuel, Jeremiah. The 36 empty books are passed over.
     await page.keyboard.press('ArrowRight');
-    await expect(chart.locator('.chart-readout')).toHaveText('Exodus: no verses');
+    await expect(chart.locator('.chart-readout')).toHaveText('I Samuel: 1 verse');
     await page.keyboard.press('End');
-    await expect(chart.locator('.chart-readout')).toHaveText('II Chronicles: no verses');
+    await expect(chart.locator('.chart-readout')).toHaveText('Jeremiah: 1 verse');
+    await page.keyboard.press('Home');
+    await expect(chart.locator('.chart-readout')).toHaveText('Genesis: 28 verses');
     await expect(chart.locator('.col[tabindex="0"]')).toHaveCount(1);
 
     // A passage opens and closes with the keyboard.
@@ -159,9 +162,30 @@ test.describe('a study', () => {
     const text = fs.readFileSync(await download.path(), 'utf8');
     expect(text.startsWith('BEGIN:VCALENDAR')).toBe(true);
     expect(text.match(/BEGIN:VEVENT/g)).toHaveLength(10);
-    // With no parent's name the app cannot know son or daughter, so it gives both ages.
+    // Every event has its own ID, made from the person and the Hebrew year, not from its place in the list.
+    const ids = [...text.matchAll(/^UID:(.+)$/gm)].map(m => m[1].trim());
+    expect(new Set(ids).size).toBe(10);
+    for (const id of ids) expect(id).toMatch(/^birthday-57\d\d-[0-9a-z]+@toldot-shem$/);
+    // The form was left on "son of" with no parent's name, which says nothing, so both ages are given.
     await expect(page.locator('#birth')).toContainText('for a girl');
     await expect(page.locator('#birth')).toContainText('for a boy');
+  });
+
+  test('a daughter with no parent named gets the twelfth birthday, not the thirteenth', async ({ page }) => {
+    await page.goto('./');
+    await page.getByLabel('Hebrew name', { exact: true }).fill('רחל');
+    await page.getByLabel('Son of or daughter of').selectOption('bat');
+    await page.getByLabel('Date of birth').fill('2015-06-10');
+    await page.getByRole('button', { name: 'Study this name' }).click();
+    const birth = page.locator('#birth');
+    await expect(birth).toContainText('twelfth Hebrew birthday');
+    await expect(birth).not.toContainText('thirteenth');
+    // The name itself carries no dangling "daughter of".
+    await expect(page.locator('.cover .name')).not.toContainText('בת');
+    // The choice survives a reload and coming back to the form.
+    await page.reload();
+    await expect(page.locator('#birth')).toContainText('twelfth Hebrew birthday');
+    await expect(page.locator('#birth')).not.toContainText('thirteenth');
   });
 
   test('keeps a birth date with the study it was entered for', async ({ page }) => {

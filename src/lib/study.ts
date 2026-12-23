@@ -8,7 +8,8 @@ export type Link = 'ben' | 'bat' | '';
 export interface StudyInput {
   given: string;     // the person's own Hebrew name
   parent: string;    // a parent's Hebrew name, or ''
-  link: Link;        // how the two are joined
+  link: Link;        // the word that joins the two in the name; '' when no parent is named
+  kin: Link;         // son or daughter as the reader chose it, kept with or without a parent; '' = not said
   english: string;   // the name in English letters, if the person gave it
 }
 
@@ -53,8 +54,17 @@ const LINK_WORD: Record<Link, string> = { ben: 'בן', bat: 'בת', '': '' };
 export function cleanInput(raw: Partial<StudyInput>): StudyInput {
   const given = hebrewWords(raw.given ?? '').join(' ');
   const parent = hebrewWords(raw.parent ?? '').join(' ');
-  const link: Link = parent ? (raw.link === 'bat' ? 'bat' : 'ben') : '';
-  return { given, parent, link, english: (raw.english ?? '').trim().slice(0, 80) };
+  // "Daughter of" is a choice the reader made. "Son of" is where the form starts,
+  // so without a parent's name beside it, it says nothing.
+  const daughter = raw.link === 'bat' || raw.kin === 'bat';
+  const link: Link = parent ? (daughter ? 'bat' : 'ben') : '';
+  const kin: Link = daughter ? 'bat' : parent ? 'ben' : '';
+  return { given, parent, link, kin, english: (raw.english ?? '').trim().slice(0, 80) };
+}
+
+/** Which age of mitzvot to give: 12 for a daughter, 13 for a son, both when the reader did not say. */
+export function mitzvahKinds(kin: Link): ('bar' | 'bat')[] {
+  return kin === 'bat' ? ['bat'] : kin === 'ben' ? ['bar'] : ['bat', 'bar'];
 }
 
 export function fullName(input: StudyInput): string {

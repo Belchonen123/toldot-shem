@@ -124,15 +124,46 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const icsDate = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 const icsEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 
+export interface IcsEvent { uid: string; date: Date; title: string; description?: string }
+
+/** A short fingerprint of a text. The same text always gives the same one; the text cannot be read back from it. */
+function fingerprint(text: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * Calendar events for a person's coming Hebrew birthdays. Each event's ID is made
+ * from the person (name and Hebrew birth date) and the Hebrew year, never from its
+ * place in the list: two people born the same day stay apart, and saving the same
+ * study again next year updates the events a calendar already holds.
+ */
+export function birthdayEvents(label: string, fullName: string, birth: HDate, list: Anniversary[]): IcsEvent[] {
+  const person = fingerprint(`${fullName}|${birth.getFullYear()}-${birth.getMonth()}-${birth.getDate()}`);
+  return list.map(a => ({
+    uid: `birthday-${a.hebrewYear}-${person}@toldot-shem`,
+    date: a.date,
+    title: `Hebrew birthday: ${label}`,
+    description: `${a.en}. Turning ${a.age} by the Hebrew calendar. Computed with Hebcal.`,
+  }));
+}
+
 /** All-day events as an .ics file any calendar app can import. */
-export function makeIcs(events: { date: Date; title: string; description?: string }[], stamp: Date = new Date()): string {
+export function makeIcs(events: IcsEvent[], stamp: Date = new Date()): string {
   const dtstamp = `${icsDate(stamp)}T${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}`;
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Toldot Shem//Hebrew birthday//EN', 'CALSCALE:GREGORIAN'];
-  events.forEach((e, i) => {
+  for (const e of events) {
     const next = new Date(e.date.getFullYear(), e.date.getMonth(), e.date.getDate() + 1);
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${icsDate(e.date)}-${i}@toldot-shem`,
+      `UID:${e.uid}`,
       `DTSTAMP:${dtstamp}`,
       `DTSTART;VALUE=DATE:${icsDate(e.date)}`,
       `DTEND;VALUE=DATE:${icsDate(next)}`,
@@ -140,7 +171,7 @@ export function makeIcs(events: { date: Date; title: string; description?: strin
     );
     if (e.description) lines.push(`DESCRIPTION:${icsEscape(e.description)}`);
     lines.push('TRANSP:TRANSPARENT', 'END:VEVENT');
-  });
+  }
   lines.push('END:VCALENDAR');
   return lines.join('\r\n') + '\r\n';
 }

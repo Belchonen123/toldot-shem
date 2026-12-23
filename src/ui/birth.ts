@@ -1,8 +1,8 @@
 // The day of birth: Hebrew date, the week's portion, the Zohar on it, and the
 // Hebrew birthday in coming years. Loaded only when a date was given, because
 // it brings the calendar library with it.
-import { hebrewBirth, makeIcs, mitzvahDate, upcomingBirthdays, type BirthInput } from '../lib/calendar';
-import type { Study } from '../lib/study';
+import { birthdayEvents, hebrewBirth, makeIcs, mitzvahDate, upcomingBirthdays, type BirthInput } from '../lib/calendar';
+import { mitzvahKinds, type Study } from '../lib/study';
 import { zoharForParsha, type ZoharSection } from '../lib/zohar';
 import { el, formatDate, he, link } from './dom';
 import { sourceBlock } from './source';
@@ -28,18 +28,12 @@ export function birthSection(study: Study, birth: BirthInput, sections: ZoharSec
   const portion = b.portion;
   const zoharParts = portion.names.map(name => ({ name, section: zoharForParsha(sections, name) }));
   const birthdays = upcomingBirthdays(b.hdate, 10);
-  // Only a parent's name says son or daughter; without one, both ages are given.
-  const kinds: ('bar' | 'bat')[] = study.input.link === 'bat' ? ['bat'] : study.input.link === 'ben' ? ['bar'] : ['bat', 'bar'];
-  const mitzvot = kinds.flatMap(kind => { const m = mitzvahDate(b.hdate, kind, birth.israel); return m ? [{ kind, m }] : []; });
+  // Son or daughter as the reader chose it; when they did not say, both ages are given.
+  const mitzvot = mitzvahKinds(study.input.kin).flatMap(kind => { const m = mitzvahDate(b.hdate, kind, birth.israel); return m ? [{ kind, m }] : []; });
   const label = study.input.english || study.full;
 
   const saveCalendar = () => {
-    const events = birthdays.map(a => ({
-      date: a.date,
-      title: `Hebrew birthday: ${label}`,
-      description: `${a.en}. Turning ${a.age} by the Hebrew calendar. Computed with Hebcal.`,
-    }));
-    download('hebrew-birthday.ics', makeIcs(events), 'text/calendar');
+    download('hebrew-birthday.ics', makeIcs(birthdayEvents(label, study.full, b.hdate, birthdays)), 'text/calendar');
   };
 
   return el('section', { id: 'birth', class: 'birth' },

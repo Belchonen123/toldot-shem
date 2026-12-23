@@ -49,18 +49,17 @@ export function halo(): SVGSVGElement {
   const defs = make('defs', {});
   defs.appendChild(fade);
 
-  const rays = make('g', { class: 'halo-rays', stroke: `url(#${id})` });
+  // All 144 rays are one path: the same picture as 144 lines, and one thing to lay out instead of 144.
   const count = 144;
+  let d = '';
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     // Ray length follows a fixed pattern, so the ring is the same on every visit.
     const len = 22 + 46 * Math.abs(Math.sin(i * 2.399963)) + (i % 9 === 0 ? 38 : 0);
     const r1 = 92, r2 = r1 + len;
-    rays.appendChild(make('line', {
-      x1: (Math.cos(angle) * r1).toFixed(2), y1: (Math.sin(angle) * r1).toFixed(2),
-      x2: (Math.cos(angle) * r2).toFixed(2), y2: (Math.sin(angle) * r2).toFixed(2),
-    }));
+    d += `M${(Math.cos(angle) * r1).toFixed(2)} ${(Math.sin(angle) * r1).toFixed(2)}L${(Math.cos(angle) * r2).toFixed(2)} ${(Math.sin(angle) * r2).toFixed(2)}`;
   }
+  const rays = make('path', { class: 'halo-rays', d, stroke: `url(#${id})`, fill: 'none' });
   svg.append(defs, rays,
     make('circle', { r: 93.5, class: 'halo-glow wide' }),
     make('circle', { r: 91.5, class: 'halo-glow' }),
@@ -77,7 +76,7 @@ function letterPanel(ch: string): Child[] {
 
   return [
     el('div', { class: 'panel-head' },
-      he('span', { class: 'panel-letter' }, ch),
+      he('span', { class: 'panel-letter', 'aria-hidden': 'true' }, ch),   // the heading beside it names the letter
       el('div', null,
         el('h2', { class: 'panel-title' }, `${info.en}`, he('span', { class: 'panel-he' }, info.he)),
         el('p', { class: 'panel-meta' },
@@ -124,12 +123,13 @@ export function cover(study: NameLayout): HTMLElement {
     }
     const info = letterInfo(l.ch);
     const index = buttons.length;
-    const b = he('button', {
-      type: 'button', class: 'letter', dataset: { letter: l.ch }, style: `--n:${n++}`,
+    // The button is named in English, so it is marked as English; only the letter it shows is Hebrew.
+    const b = el('button', {
+      type: 'button', class: 'letter', lang: 'en', dataset: { letter: l.ch }, style: `--n:${n++}`,
       'aria-pressed': 'false',
       'aria-label': `${info?.en ?? l.ch}: what the Zohar says of this letter`,
       onclick: () => select(index),
-    }, l.ch);
+    }, he('span', null, l.ch));
     buttons.push(b);
     current.appendChild(b);
   }

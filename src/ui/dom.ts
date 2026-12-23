@@ -66,7 +66,9 @@ export function richText(s: string): Child[] {
   const plain = (t: string) => cleanText(t.replace(/\*/g, '')) && out.push(t.replace(/\*/g, '').replace(/&amp;/g, '&'));
   for (let m = re.exec(s); m; m = re.exec(s)) {
     plain(s.slice(last, m.index));
-    const href = m[2].replace(/&amp;/g, '&');
+    // A topic page is the same page whatever sorting the description's link asked for,
+    // so it gets one address: two links called "Jacob" then go to one place, not two.
+    const href = m[2].replace(/&amp;/g, '&').replace(/^(https:\/\/www\.sefaria\.org\/topics\/[^?#]+)[?#].*$/, '$1');
     out.push(/^https:\/\/www\.sefaria\.org\//.test(href) ? link(href, m[1]) : m[1]);
     last = m.index + m[0].length;
   }
@@ -74,7 +76,4 @@ export function richText(s: string): Child[] {
   return out;
 }
 
-export const plural = (n: number, one: string, many = one + 's'): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
-
-const DATE = new Intl.DateTimeFormat('en', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-export const formatDate = (d: Date): string => DATE.format(d);
+export { formatDate, group, plural } from './format';

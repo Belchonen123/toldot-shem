@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { classifyLicense, mayDisplay, needsAttribution } from '../src/lib/license';
-import { hebrewBirth, makeIcs, mitzvahDate, toHDate, upcomingBirthdays } from '../src/lib/calendar';
+import { birthdayEvents, hebrewBirth, makeIcs, mitzvahDate, toHDate, upcomingBirthdays } from '../src/lib/calendar';
 import { ZOHAR_LETTERS, zoharForParsha, zoharLetter, type ZoharSection } from '../src/lib/zohar';
 import { LETTERS } from '../src/lib/hebrew';
 import { parseTopic, refToUrl } from '../src/lib/sefaria';
@@ -101,13 +101,50 @@ describe('Hebrew calendar (Hebcal)', () => {
   });
 
   it('writes a valid iCalendar file', () => {
-    const ics = makeIcs([{ date: new Date(2027, 2, 26), title: 'Hebrew birthday; 17 Adar II', description: 'a, b' }], new Date(2026, 11, 22, 10, 0, 0));
+    const ics = makeIcs([{ uid: 'birthday-5787-abc@toldot-shem', date: new Date(2027, 2, 26), title: 'Hebrew birthday; 17 Adar II', description: 'a, b' }], new Date(2026, 11, 22, 10, 0, 0));
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
+    expect(ics).toContain('\r\nUID:birthday-5787-abc@toldot-shem\r\n');
     expect(ics).toContain('DTSTART;VALUE=DATE:20270326');
     expect(ics).toContain('DTEND;VALUE=DATE:20270327');
     expect(ics).toContain('SUMMARY:Hebrew birthday\\; 17 Adar II');
     expect(ics).toContain('DESCRIPTION:a\\, b');
     expect(ics.trimEnd().endsWith('END:VCALENDAR')).toBe(true);
+  });
+});
+
+describe('calendar event IDs', () => {
+  const birth = toHDate({ year: 1990, month: 3, day: 14, afterSunset: false, israel: false });
+  const uids = (events: { uid: string }[]) => events.map(e => e.uid);
+
+  it('gives two people born the same day different events', () => {
+    const list = upcomingBirthdays(birth, 10, new Date(2026, 11, 22));
+    const a = uids(birthdayEvents('Moshe', 'משה בן עמרם', birth, list));
+    const b = uids(birthdayEvents('David', 'דוד בן ישי', birth, list));
+    expect(a).toHaveLength(10);
+    expect(new Set([...a, ...b]).size).toBe(20);
+  });
+
+  it('keeps a birthday’s ID when the same study is saved again in a later year', () => {
+    const now = birthdayEvents('Moshe', 'משה בן עמרם', birth, upcomingBirthdays(birth, 10, new Date(2026, 11, 22)));
+    const later = birthdayEvents('Moshe', 'משה בן עמרם', birth, upcomingBirthdays(birth, 10, new Date(2029, 5, 1)));
+    // The list has moved on three years, so the same birthday sits at another place in it.
+    const shared = later.filter(e => now.some(n => n.date.getTime() === e.date.getTime()));
+    expect(shared.length).toBeGreaterThanOrEqual(7);
+    for (const e of shared) expect(now.find(n => n.date.getTime() === e.date.getTime())?.uid).toBe(e.uid);
+    expect(later[0].uid).not.toBe(now[0].uid);
+  });
+
+  it('tells apart two people of one name born on different days', () => {
+    const other = toHDate({ year: 1991, month: 3, day: 14, afterSunset: false, israel: false });
+    const a = uids(birthdayEvents('Moshe', 'משה', birth, upcomingBirthdays(birth, 5, new Date(2026, 11, 22))));
+    const b = uids(birthdayEvents('Moshe', 'משה', other, upcomingBirthdays(other, 5, new Date(2026, 11, 22))));
+    expect(new Set([...a, ...b]).size).toBe(10);
+  });
+
+  it('writes IDs a calendar can hold: plain characters, no name in them', () => {
+    const events = birthdayEvents('Moshe', 'משה בן עמרם', birth, upcomingBirthdays(birth, 3, new Date(2026, 11, 22)));
+    for (const e of events) expect(e.uid).toMatch(/^birthday-\d{4}-[0-9a-z]+@toldot-shem$/);
+    expect(new Set(uids(events)).size).toBe(3);
   });
 });
 

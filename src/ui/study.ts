@@ -7,6 +7,7 @@ import type { Lineage } from '../lib/lineage';
 import { onThrottle, type Topic } from '../lib/sefaria';
 import type { NameLayout, Study } from '../lib/study';
 import type { Tanakh } from '../lib/tanakh';
+import { afterPaint } from '../lib/yield';
 import type { ZoharSection } from '../lib/zohar';
 import { el, he, replace } from './dom';
 import { cover } from './letters';
@@ -72,15 +73,15 @@ export function studyPage(layout: NameLayout, onNew: () => void): StudyPage {
     target.focus({ preventScroll: true });
   };
 
-  const waiting = (...children: (Node | string)[]) => el('main', { class: 'paper' }, el('section', { id: 'whole' }, ...children));
+  const waiting = (...children: (Node | string)[]) => el('div', { class: 'paper' }, el('section', { id: 'whole' }, ...children));
   const report = el('div', { class: 'report waiting' }, waiting(el('p', { class: 'loading' }, 'Opening the Tanakh index')));
 
   const page = el('div', { class: 'study' },
     el('a', { class: 'skip', href: '#whole', onclick: jump('#whole') }, 'Skip the letters and go to the report'),
     bar,
     notice,
-    cover(layout),
-    report,
+    // One main landmark holds the whole study: the name with its letters, then the report.
+    el('main', null, cover(layout), report),
   );
 
   // Clicking a "jump" link inside the report scrolls to its section.
@@ -130,8 +131,8 @@ export function studyPage(layout: NameLayout, onNew: () => void): StudyPage {
     if (birth) nav.push(['#birth', 'The day of birth']);
     nav.push(['#method', 'How it was checked']);
 
-    // Each part is built and added in its own turn, so a slow phone stays responsive throughout.
-    const paper = el('main', { class: 'paper' });
+    // Each part is built and added in a frame of its own, so a slow phone stays responsive throughout.
+    const paper = el('div', { class: 'paper' });
     const parts: (() => HTMLElement | undefined)[] = [
       () => lettersForPrint(study),
       () => wholeName(study, deps.tanakh),
@@ -156,10 +157,10 @@ export function studyPage(layout: NameLayout, onNew: () => void): StudyPage {
     report.setAttribute('aria-busy', 'true');
     void (async () => {
       for (const make of parts) {
+        await afterPaint();            // the part before this one is on screen before this one is built
         if (!page.isConnected) return; // the reader moved on
         const node = make();
         if (node) paper.appendChild(node);
-        await new Promise(r => setTimeout(r, 0));
       }
       report.removeAttribute('aria-busy');
     })();
