@@ -2,6 +2,8 @@
 
 Study a Hebrew name: letter by letter in the Zohar, word by word through Tanakh, and by the day it was given.
 
+**Use it: https://belchonen123.github.io/toldot-shem/**
+
 You write a name. The app returns a study of it, with every passage fetched live from [Sefaria](https://www.sefaria.org) and shown with its reference, edition and licence.
 
 ## What a study contains
@@ -49,7 +51,8 @@ npm run test:e2e     # the published build in five browser profiles, about 10 mi
 | Lighthouse, a shared study link, desktop profile | Performance 98, Accessibility 100, Best Practices 100, SEO 100 |
 | Lighthouse, a shared study link, phone profile with the slow network and CPU really applied (five runs) | Performance 71 to 76, Accessibility 100, Best Practices 100, SEO 100. First paint 1.2 to 1.4 s, largest paint 2.3 to 2.5 s, layout shift 0. The score is held down by blocking time of 1.0 to 1.6 s: on a CPU slowed fourfold, laying out the name, its letters and each part of the report takes about a second in all, in steps of up to 0.4 s. That figure did not come down in this round; what did is the total work (about a quarter less) and the wait for the report (about four seconds sooner on the slow connection) |
 | What a screen reader is given | One banner, one navigation list and one main region that holds the name and the report; one top heading and no skipped heading level; no button or link without a name; no two links with one name that go to different places; Hebrew marked as Hebrew and English as English; the chart offers the books that have the word (3 of 39 for רחל) and the same numbers as a table. Asserted in every profile from the page, and in Chromium also from the tree the browser hands to a screen reader |
-| First load | 146 KB over the wire: the page with its styles inside it, a 25 KB script and three fonts. The Tanakh index (about 690 KB compressed) is fetched after the first paint and read one book at a time while it is still downloading, in slices of a few milliseconds, so the page never freezes and the first books are indexed before the last have arrived. The calendar code loads only when a birth date is given. A shared link shows the name and its letters at once and fills in the report when the index arrives. |
+| First load | 146 KB over the wire: the page with its styles inside it, a 25 KB script and three fonts. The Tanakh index (724 KB as GitHub serves it) is fetched after the first paint and read one book at a time while it is still downloading, in slices of a few milliseconds, so the page never freezes and the first books are indexed before the last have arrived. The calendar code loads only when a birth date is given. A shared link shows the name and its letters at once and fills in the report when the index arrives. |
+| On the public address, the day it was published (2026-12-23) | A full study run through the form in Chromium, Firefox and WebKit (iPhone 14 profile) with nothing cached or stood in for: the counts and passages are right, the birth date is not in the address, no console errors, no failed requests. Lighthouse there: first page 99 on the phone profile and 100 on desktop; a study 98 on desktop and 81 on the slow-phone profile (one run); accessibility, best practices and SEO 100 on all four |
 | When the connection fails | Every part says so in plain words with a "Try again" button; the Tanakh counts still work; trying again after the connection returns succeeds |
 | Printed | A full-page cover, a page listing each letter of the name with what the Zohar says of it, each part of the report on its own sheet, page numbers. Checked by rendering every page of the PDF. |
 
