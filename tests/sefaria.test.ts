@@ -2,7 +2,7 @@
 // a time, cached, retried when the server is busy, and never shows an edition
 // whose licence is unknown.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callCount, getText, leavePage, lookupName, onThrottle, ownName, suggestHebrew, search, setFetcher, setPacing, SefariaError, titleNames } from '../src/lib/sefaria';
+import { callCount, describeHits, getText, leavePage, lookupName, onThrottle, ownName, search, SefariaError, setFetcher, setPacing, suggestHebrew, titleNames } from '../src/lib/sefaria';
 
 type Reply = { status?: number; body: unknown };
 function fake(replies: (url: string, init?: RequestInit) => Reply) {
@@ -185,5 +185,30 @@ describe('names and search', () => {
     const res = await search('חזקיהו', 'Kabbalah/Zohar/Zohar');
     expect(res.hits.map(h => h.ref)).toEqual(['Zohar, Introduction 10:58', 'Zohar, Introduction 19:180']);
     expect(net.log[0].url).toBe('https://www.sefaria.org/api/search-wrapper');
+    // Sefaria holds 55 matches and sent 3, so this is not the whole list.
+    expect(res.complete).toBe(false);
+  });
+
+  it('knows a whole list from the first page of a longer one', async () => {
+    const hit = (ref: string) => ({ _source: { ref, heRef: 'x', path: 'Mishnah' } });
+    fake(() => ({ body: { hits: { total: 3, hits: [hit('Mishnah Eduyot 8:7'), hit('Mishnah Eduyot 8:7'), hit('Mishnah Avot 1:1')] } } }));
+    const whole = await search('א', 'Mishnah');
+    expect(whole.hits).toHaveLength(2);
+    expect(whole.complete).toBe(true);                    // all 3 matches came; they are 2 passages
+    // Thirty matches came back, all editions of four passages, and Sefaria has 400 more.
+    fake(() => ({ body: { hits: { total: { value: 430 }, hits: Array.from({ length: 30 }, (_, i) => hit(`Zohar, Bereshit ${i % 4}:1`)) } } }));
+    const first = await search('ב', 'Kabbalah/Zohar/Zohar');
+    expect(first.hits).toHaveLength(4);
+    expect(first.complete).toBe(false);
+  });
+
+  it('never calls a cut-off list complete, and always leaves a way to the rest', () => {
+    // Four passages on the page, but the list was cut off: they are the first, not all.
+    expect(describeHits(4, 4, false)).toBe('The 4 passages Sefaria ranks first. ');
+    expect(describeHits(12, 5, false)).toBe('The 5 passages Sefaria ranks first. ');
+    expect(describeHits(12, 5, true)).toBe('The 5 passages Sefaria ranks first. ');
+    expect(describeHits(4, 4, true)).toBe('4 passages found. ');
+    expect(describeHits(1, 1, true)).toBe('1 passage found. ');
+    expect(describeHits(1, 1, false)).toBe('The passage Sefaria ranks first. ');
   });
 });

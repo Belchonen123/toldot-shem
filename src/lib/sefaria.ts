@@ -261,7 +261,11 @@ export async function getFeaturedSources(slug: string, limit = 8): Promise<Featu
 // ───────────────────────────── search ─────────────────────────────
 
 export interface SearchHit { ref: string; heRef: string; path: string }
-export interface SearchResult { hits: SearchHit[]; total: number }
+export interface SearchResult {
+  hits: SearchHit[];     // passages, best first; several editions of one passage count once
+  total: number;         // matches Sefaria holds, editions counted separately
+  complete: boolean;     // true only when every match came back, so the passages are all there are
+}
 
 interface RawSearch {
   hits?: { total?: number | { value: number }; hits?: { _source?: { ref?: string; heRef?: string; path?: string } }[] };
@@ -291,7 +295,20 @@ export async function search(query: string, pathFilter: string, size = 30): Prom
     hits.push({ ref: s.ref, heRef: s.heRef ?? '', path: s.path ?? '' });
   }
   const t = raw.hits?.total;
-  return { hits, total: typeof t === 'number' ? t : t?.value ?? hits.length };
+  const received = raw.hits?.hits?.length ?? 0;
+  const total = typeof t === 'number' ? t : t?.value ?? received;
+  // Editions are folded into passages after the answer arrives, so a short list of passages
+  // does not mean the search was exhausted: only receiving every match does.
+  return { hits, total, complete: received >= total };
+}
+
+/**
+ * The line above a shelf of passages. A list that was cut off is never called
+ * complete: its passages are "the ones Sefaria ranks first", however few they are.
+ */
+export function describeHits(passages: number, shown: number, complete: boolean): string {
+  if (complete && passages <= shown) return `${passages} ${passages === 1 ? 'passage' : 'passages'} found. `;
+  return shown === 1 ? 'The passage Sefaria ranks first. ' : `The ${shown} passages Sefaria ranks first. `;
 }
 
 export const searchLink = (query: string, pathFilter: string): string =>

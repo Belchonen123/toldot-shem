@@ -29,7 +29,7 @@ You write a name. The app returns a study of it, with every passage fetched live
 ## The checks
 
 ```
-npm test             # 125 offline checks of the logic
+npm test             # 127 offline checks of the logic
 npm run verify:live  # 7 checks against Sefaria itself, about 30 seconds
 npm run test:e2e     # the published build in five browser profiles, about 10 minutes
 ```

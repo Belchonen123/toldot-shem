@@ -2,7 +2,7 @@
 // who carried it, and where the Zohar and the Sages speak of it.
 import { CONNECTORS, hebrewNumeral, hebrewWords } from '../lib/hebrew';
 import { prettySlug, type Lineage } from '../lib/lineage';
-import { getFeaturedSources, getTopic, lookupName, search, searchLink, topicLink, type Topic } from '../lib/sefaria';
+import { describeHits, getFeaturedSources, getTopic, lookupName, search, searchLink, type Topic, topicLink } from '../lib/sefaria';
 import type { Study, Unit } from '../lib/study';
 import { union, type Tanakh } from '../lib/tanakh';
 import { el, he, link, plural, replace, richText, type Child } from './dom';
@@ -323,11 +323,8 @@ function shelfBlock(unit: Unit, shelf: Shelf, sectionId: string, index: number):
       const shown = res.hits.slice(0, 5);
       replace(host,
         heading(),
-        el('p', { class: 'lead-in' },
-          res.hits.length > shown.length
-            ? `The ${shown.length} passages Sefaria ranks first. `
-            : `${plural(shown.length, 'passage')} found. `,
-          res.hits.length > shown.length ? more : null),
+        // The link to the whole search is always there: even a short list may have been cut off.
+        el('p', { class: 'lead-in' }, describeHits(res.hits.length, shown.length, res.complete), more),
         shown.map((h, i) => sourceBlock(h.ref, { open: Boolean(shelf.openFirst) && i === 0, mark: unit.words })));
     } catch (e) {
       replace(host, heading(), failed(e, () => void run()));
