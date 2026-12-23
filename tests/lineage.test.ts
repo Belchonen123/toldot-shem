@@ -41,6 +41,13 @@ describe('lines of descent', () => {
     expect(isaac.with?.slug).toBe('rebecca');
   });
 
+  it('runs through the father even where Sefaria records no gender for him', () => {
+    // Joseph has no gender link on Sefaria; his wife Osnat is recorded as female.
+    expect(data.nodes['joseph'].g).toBeUndefined();
+    const line = l.ancestors('ephraim').map(g => g.slug);
+    expect(line.slice(0, 3)).toEqual(['joseph', 'jacob', 'isaac']);
+  });
+
   it('says how two people stand to each other', () => {
     const r = l.relation('hezekiah', 'abraham');
     expect(r.kind).toBe('descends');
@@ -75,6 +82,17 @@ describe('growing a line from live lookups', () => {
     l.add('father', { en: 'Father', he: 'אב', g: 'm', parents: [] });
     expect(l.openEnd('child')).toBeNull();
     expect(l.ancestors('child').map(g => g.en)).toEqual(['Father']);
+  });
+
+  it('looks both parents up before choosing which one the line runs through', () => {
+    const l = new Lineage({ built: 'x', source: 'x', note: 'x', nodes: {} });
+    l.add('child', { en: 'Child', he: '', parents: [{ slug: 'mother', en: '', he: '' }, { slug: 'father', en: '', he: '' }] });
+    expect(l.openEnd('child')).toBe('mother');
+    l.add('mother', { en: 'Mother', he: '', g: 'f', parents: [{ slug: 'her-father', en: '', he: '' }] });
+    expect(l.openEnd('child')).toBe('father');        // not her-father: the other parent comes first
+    l.add('father', { en: 'Father', he: '', parents: [] });   // no gender recorded, no parents
+    expect(l.mainParent('child')).toBe('father');     // the mother has the longer record, and is still not the line
+    expect(l.ancestors('child').map(g => g.slug)).toEqual(['father']);
   });
 
   it('survives a loop in the data', () => {

@@ -2,7 +2,7 @@
 // a time, cached, retried when the server is busy, and never shows an edition
 // whose licence is unknown.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callCount, getText, leavePage, lookupName, onThrottle, search, setFetcher, setPacing, SefariaError, titleNames } from '../src/lib/sefaria';
+import { callCount, getText, leavePage, lookupName, onThrottle, ownName, suggestHebrew, search, setFetcher, setPacing, SefariaError, titleNames } from '../src/lib/sefaria';
 
 type Reply = { status?: number; body: unknown };
 function fake(replies: (url: string, init?: RequestInit) => Reply) {
@@ -95,6 +95,35 @@ describe('the queue', () => {
     expect((await getText('Numbers 1:4')).ref).toBe(TEXT.ref);   // the new page's requests go through
   });
 
+  it('does not retry an answer that will not change', async () => {
+    let n = 0;
+    fake(() => { n++; return { status: 403, body: 'forbidden' }; });
+    await expect(getText('Joshua 1:1')).rejects.toMatchObject({ status: 403 });
+    expect(n).toBe(1);
+  });
+
+  it('when the network is down, fails the waiting requests at once instead of one slow failure each', async () => {
+    setPacing({ busyWait: 20, downFor: 400 });
+    let n = 0;
+    setFetcher(async () => { n++; throw new TypeError('Failed to fetch'); });
+    const started = Date.now();
+    const results = await Promise.allSettled(['Judges 1:1', 'Judges 1:2', 'Judges 1:3', 'Judges 1:4'].map(r => getText(r)));
+    expect(results.every(r => r.status === 'rejected')).toBe(true);
+    expect(n).toBe(4);                               // the first request's four tries, nothing more
+    expect(Date.now() - started).toBeLessThan(2500);
+    await new Promise(r => setTimeout(r, 450));      // after the pause, requests are tried again
+    fake(() => ({ body: TEXT }));
+    expect((await getText('Judges 1:5')).ref).toBe(TEXT.ref);
+    setPacing({ busyWait: 900, downFor: 8000 });
+  }, 10_000);
+
+  it('passes a time limit to every request', async () => {
+    let seen: RequestInit | undefined;
+    setFetcher(async (_url, init) => { seen = init; return new Response(JSON.stringify(TEXT)); });
+    await getText('Ruth 1:1');
+    expect(seen?.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it('does not retry a reference that does not exist', async () => {
     let n = 0;
     fake(() => { n++; return { body: { error: 'Zohar, Introduction 6 starts at 22' } }; });
@@ -133,6 +162,21 @@ describe('names and search', () => {
     expect(titleNames('אברהם ושרה', 'אברהם', true)).toBe(false);
     expect(titleNames('ציונות', 'ציון', false)).toBe(false);
     expect(titleNames('לבן בן בתואל', 'לבן', false)).toBe(false); // only people get the allowance
+  });
+
+  it('takes the name alone out of a Sefaria title', () => {
+    expect(ownName('דָּוִד הַמֶּלֶךְ')).toBe('דוד');
+    expect(ownName('לבן בן בתואל')).toBe('לבן');
+    expect(ownName('המלך מנשה')).toBe('מנשה');
+    expect(ownName('בן ציון')).toBe('בן ציון');     // a name that begins with בן keeps it
+    expect(ownName('רחל')).toBe('רחל');
+  });
+
+  it('suggests the name alone for a name typed in English', async () => {
+    fake(url => url.includes('/api/name/')
+      ? { body: { is_ref: false, completion_objects: [{ title: 'David', type: 'PersonTopic', key: 'king-david' }, { title: 'David Kimhi', type: 'AuthorTopic', key: 'radak' }] } }
+      : { body: { slug: 'king-david', primaryTitle: { en: 'King David', he: 'דוד המלך' }, subclass: 'person' } });
+    expect(await suggestHebrew('David')).toEqual([{ he: 'דוד', en: 'King David', slug: 'king-david' }]);
   });
 
   it('counts a passage once however many editions match', async () => {

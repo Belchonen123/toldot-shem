@@ -32,9 +32,14 @@ const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fr
 const WEEKDAYS_HE = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'שבת'];
 const HE = 'he-x-NoNikud';
 
+export const MIN_YEAR = 1800;
+export const MAX_YEAR = 2200;
+
 export function toHDate(b: BirthInput): HDate {
-  const civil = new Date(b.year, b.month - 1, b.day);
-  if (Number.isNaN(civil.getTime()) || civil.getMonth() !== b.month - 1) throw new Error('That date does not exist.');
+  if (!Number.isInteger(b.year) || b.year < MIN_YEAR || b.year > MAX_YEAR) throw new Error(`Enter a year between ${MIN_YEAR} and ${MAX_YEAR}`);
+  const civil = new Date(2000, b.month - 1, b.day);
+  civil.setFullYear(b.year, b.month - 1, b.day); // the constructor reads years 0 to 99 as 1900 to 1999
+  if (Number.isNaN(civil.getTime()) || civil.getMonth() !== b.month - 1) throw new Error('That date does not exist');
   const hd = new HDate(civil);
   return b.afterSunset ? hd.next() : hd;
 }
@@ -83,9 +88,9 @@ export interface Anniversary { hebrewYear: number; date: Date; he: string; en: s
 /** The Hebrew birthday in coming years, by the rules Hebcal uses for Adar and short months. */
 export function upcomingBirthdays(birth: HDate, count: number, from: Date = new Date()): Anniversary[] {
   const out: Anniversary[] = [];
-  const start = new HDate(from).getFullYear();
   const today = new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime();
-  for (let y = Math.max(start, birth.getFullYear() + 1); out.length < count && y < start + count + 2; y++) {
+  const first = Math.max(new HDate(from).getFullYear(), birth.getFullYear() + 1);
+  for (let y = first; out.length < count && y < first + count + 2; y++) {
     const hd = HebrewCalendar.getBirthdayOrAnniversary(y, birth);
     if (!hd) continue;
     const date = hd.greg();

@@ -14,6 +14,7 @@ export interface Ctx {
   study: Study;
   resolved: Map<string, Topic>;     // unit label -> the Sefaria topic found for it
   onResolved: () => void;           // called whenever a topic or a line grows
+  watch: (fn: () => void) => void;  // run fn each time that happens
 }
 
 const loading = (text: string) => el('p', { class: 'loading' }, text);
@@ -31,18 +32,32 @@ function bookChart(t: Tanakh, counts: number[], word: string): HTMLElement {
   const rest = () => { readout.textContent = `Most often in ${t.bookNames[top].en}: ${plural(max, 'verse')}`; };
   rest();
 
-  const bars = el('div', { class: 'bars' },
-    counts.map((n, i) => {
-      const b = t.bookNames[i];
-      const first = i === 0 || t.bookNames[i - 1].sec !== b.sec;
-      const show = () => { readout.textContent = `${b.en}: ${n === 0 ? 'no verses' : plural(n, 'verse')}`; };
-      return el('button', {
-        type: 'button', class: `col${n === 0 ? ' empty' : ''}${first && i > 0 ? ' shelf-start' : ''}${i === top ? ' top' : ''}`,
-        style: `--h:${n === 0 ? 0 : Math.max(6, Math.round((n / max) * 100))}%`,
-        'aria-label': `${b.en}: ${n === 0 ? 'no verses' : plural(n, 'verse')}`,
-        onmouseenter: show, onfocus: show, onmouseleave: rest, onblur: rest,
-      }, el('span', null));
-    }));
+  const cols: HTMLButtonElement[] = counts.map((n, i) => {
+    const b = t.bookNames[i];
+    const first = i === 0 || t.bookNames[i - 1].sec !== b.sec;
+    const show = () => { readout.textContent = `${b.en}: ${n === 0 ? 'no verses' : plural(n, 'verse')}`; };
+    return el('button', {
+      type: 'button', class: `col${n === 0 ? ' empty' : ''}${first && i > 0 ? ' shelf-start' : ''}${i === top ? ' top' : ''}`,
+      style: `--h:${n === 0 ? 0 : Math.max(6, Math.round((n / max) * 100))}%`,
+      tabindex: i === top ? '0' : '-1',
+      'aria-label': `${b.en}: ${n === 0 ? 'no verses' : plural(n, 'verse')}`,
+      onmouseenter: show, onfocus: show, onmouseleave: rest, onblur: rest,
+    }, el('span', null));
+  });
+  const move = (e: KeyboardEvent) => {
+    const at = cols.indexOf(e.target as HTMLButtonElement);
+    if (at < 0) return;
+    const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? cols.length - 1 : -1;
+    if (to < 0 || to >= cols.length) return;
+    e.preventDefault();
+    cols[at].tabIndex = -1;
+    cols[to].tabIndex = 0;
+    cols[to].focus();
+  };
+  const bars = el('div', {
+    class: 'bars', role: 'group', onkeydown: move,
+    'aria-label': `Verses with ${word} by book. Use the left and right arrow keys to move between books.`,
+  }, cols);
 
   const shelf = (sec: string, label: string) =>
     el('span', { style: `flex:${t.bookNames.filter(b => b.sec === sec).length}` }, label);
@@ -132,7 +147,7 @@ function tanakhBlock(unit: Unit, ctx: Ctx): Child[] {
 
 // ─────────────────────── the person and the line ───────────────────────
 
-function lineView(slug: string, ctx: Ctx): Child[] {
+function lineView(slug: string, ctx: Ctx, state: { all: boolean }): Child[] {
   const chain = ctx.lineage.ancestors(slug);
   if (chain.length === 0) return [];
   const mine = new Map([...ctx.resolved].map(([label, t]) => [t.slug, label]));
@@ -147,11 +162,11 @@ function lineView(slug: string, ctx: Ctx): Child[] {
   const head = el('p', { class: 'lead-in' },
     `The line Sefaria records above ${self.en}: ${plural(chain.length, 'generation')}, reaching ${last.en}.`);
 
-  if (chain.length <= 12) return [head, el('ol', { class: 'line' }, chain.map(item))];
+  if (state.all || chain.length <= 12) return [head, el('ol', { class: 'line' }, chain.map(item))];
   const keep = new Set<number>([0, 1, 2, 3, chain.length - 2, chain.length - 1]);
   chain.forEach((g, i) => { if (mine.has(g.slug)) keep.add(i); });
   const list = el('ol', { class: 'line' });
-  const showAll = () => { replace(list, chain.map(item)); toggle.remove(); };
+  const showAll = () => { state.all = true; replace(list, chain.map(item)); toggle.remove(); };
   const toggle = el('button', { type: 'button', class: 'text-button', onclick: showAll }, `Show all ${chain.length} generations`);
   let gap = false;
   chain.forEach((g, i) => {
@@ -165,19 +180,28 @@ function topicBlock(unit: Unit, ctx: Ctx): HTMLElement {
   const host = el('div', { class: 'async' });
   const t = ctx.tanakh;
 
-  const render = (topic: Topic, others: { slug: string; title: string }[]) => {
+  /** Everything that does not change is built once; the family and the line are redrawn as they grow. */
+  const render = (topic: Topic, others: { slug: string; title: string }[]): (() => void) => {
     const spellings = [...new Set(topic.heTitles.flatMap(s => { const w = hebrewWords(s); return w.length === 1 ? w : []; }))]
       .filter(w => w !== unit.label && !CONNECTORS.has(w))
       .map(w => ({ w, n: t.word(w).length }))
       .filter(s => s.n > 0)
       .sort((a, b) => b.n - a.n);
-    const names = (list: { slug: string; en: string; he: string }[]) =>
-      list.flatMap((p, i) => [i ? ', ' : '', link(topicLink(p.slug), ctx.lineage.has(p.slug) ? ctx.lineage.name(p.slug).en : p.en)]);
-    const family: Child[] = [];
-    if (topic.parents.length) family.push(el('div', null, el('dt', null, topic.parents.length > 1 ? 'Parents' : 'Parent'), el('dd', null, names(topic.parents))));
-    if (topic.spouses.length) family.push(el('div', null, el('dt', null, 'Married to'), el('dd', null, names(topic.spouses))));
-    if (topic.children.length) family.push(el('div', null, el('dt', null, topic.children.length > 1 ? 'Children' : 'Child'), el('dd', null, names(topic.children))));
-    if (topic.siblings.length) family.push(el('div', null, el('dt', null, topic.siblings.length > 1 ? 'Siblings' : 'Sibling'), el('dd', null, names(topic.siblings))));
+
+    const familyHost = el('div');
+    const lineHost = el('div');
+    const lineState = { all: false };
+    const redraw = () => {
+      const names = (list: { slug: string; en: string; he: string }[]) =>
+        list.flatMap((p, i) => [i ? ', ' : '', link(topicLink(p.slug), ctx.lineage.has(p.slug) ? ctx.lineage.name(p.slug).en : p.en)]);
+      const family: Child[] = [];
+      if (topic.parents.length) family.push(el('div', null, el('dt', null, topic.parents.length > 1 ? 'Parents' : 'Parent'), el('dd', null, names(topic.parents))));
+      if (topic.spouses.length) family.push(el('div', null, el('dt', null, 'Married to'), el('dd', null, names(topic.spouses))));
+      if (topic.children.length) family.push(el('div', null, el('dt', null, topic.children.length > 1 ? 'Children' : 'Child'), el('dd', null, names(topic.children))));
+      if (topic.siblings.length) family.push(el('div', null, el('dt', null, topic.siblings.length > 1 ? 'Siblings' : 'Sibling'), el('dd', null, names(topic.siblings))));
+      replace(familyHost, family.length ? el('dl', { class: 'family' }, family) : null);
+      replace(lineHost, topic.isPerson ? lineView(topic.slug, ctx, lineState) : null);
+    };
 
     const featured = el('div', { class: 'featured' });
     const loadFeatured = async () => {
@@ -209,10 +233,12 @@ function topicBlock(unit: Unit, ctx: Ctx): HTMLElement {
         ? el('p', null, 'Other spellings Sefaria lists for the same name, counted the same way: ',
           spellings.flatMap((s, i) => [i ? ', ' : '', he('span', null, s.w), ` ${plural(s.n, 'verse')}`]), '.')
         : null,
-      family.length ? el('dl', { class: 'family' }, family) : null,
-      topic.isPerson ? lineView(topic.slug, ctx) : null,
+      familyHost,
+      lineHost,
       featured,
     );
+    redraw();
+    return redraw;
   };
 
   const run = async () => {
@@ -230,17 +256,16 @@ function topicBlock(unit: Unit, ctx: Ctx): HTMLElement {
       ctx.resolved.set(unit.label, topic);
       const note = (tp: Topic) => ctx.lineage.add(tp.slug, { en: tp.en, he: tp.he, g: tp.gender, parents: tp.parents });
       note(topic);
-      render(topic, others);
+      ctx.watch(render(topic, others)); // redrawn whenever any line or topic on the page grows
       ctx.onResolved();
       if (!topic.isPerson) return;
-      // Walk up the line one generation at a time until Sefaria records no parent.
-      for (let i = 0; i < 80; i++) {
+      // Walk up the line one person at a time until Sefaria records no parent.
+      for (let i = 0; i < 120; i++) {
         if (!host.isConnected) return; // the reader moved on
         const open = ctx.lineage.openEnd(topic.slug);
         if (!open) break;
         try { note(await getTopic(open)); }
         catch { const n = ctx.lineage.name(open); ctx.lineage.add(open, { en: n.en, he: n.he, parents: [] }); }
-        render(topic, others);
         ctx.onResolved();
       }
     } catch (e) {

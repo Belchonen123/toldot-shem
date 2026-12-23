@@ -64,6 +64,24 @@ describe('Hebrew calendar (Hebcal)', () => {
     expect(() => toHDate({ year: 2025, month: 2, day: 30, afterSunset: false, israel: false })).toThrow();
   });
 
+  it('refuses years the calendar cannot mean, and never shifts a short year by 1900', () => {
+    const at = (year: number) => () => toHDate({ year, month: 3, day: 14, afterSunset: false, israel: false });
+    expect(at(50)).toThrow(/between 1800 and 2200/);
+    expect(at(5)).toThrow();
+    expect(at(1799)).toThrow();
+    expect(at(2201)).toThrow();
+    expect(at(1800)().getFullYear()).toBe(5560);
+    expect(at(2200)().getFullYear()).toBe(5960);
+  });
+
+  it('lists birthdays for a date still in the future', () => {
+    const birth = toHDate({ year: 2040, month: 6, day: 1, afterSunset: false, israel: false });
+    const list = upcomingBirthdays(birth, 10, new Date(2026, 11, 22));
+    expect(list).toHaveLength(10);
+    expect(list[0].age).toBe(1);
+    expect(list[0].date.getFullYear()).toBe(2041);
+  });
+
   it('lists coming Hebrew birthdays in order', () => {
     const birth = toHDate({ year: 1990, month: 3, day: 14, afterSunset: false, israel: false });
     const list = upcomingBirthdays(birth, 5, new Date(2026, 11, 22));

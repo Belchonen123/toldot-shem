@@ -8,10 +8,11 @@ export const SEFARIA = 'https://www.sefaria.org';
 export const COMMERCIAL = import.meta.env?.VITE_COMMERCIAL === 'true';
 
 const RETRIES = 3;
+const TIMEOUT_MS = 15000;
 
 // Pacing. Sefaria answers 429 when requests arrive in a burst; when it does,
 // the whole queue rests and then runs more slowly for the rest of the visit.
-const pace = { gap: 300, slowGap: 900, busyWait: 900, limitWait: 5000 };
+const pace = { gap: 300, slowGap: 900, busyWait: 900, limitWait: 5000, downFor: 8000 };
 /** Tests shorten the waits. */
 export function setPacing(p: Partial<typeof pace>): void { Object.assign(pace, p); }
 
@@ -26,7 +27,7 @@ export function onThrottle(fn: ThrottleListener): () => void {
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 let fetcher: Fetcher = (url, init) => fetch(url, init);
 /** Tests swap in a fake network. */
-export function setFetcher(f: Fetcher): void { fetcher = f; memory.clear(); gap = pace.gap; }
+export function setFetcher(f: Fetcher): void { fetcher = f; memory.clear(); gap = pace.gap; downUntil = 0; }
 
 const memory = new Map<string, unknown>();
 let tail: Promise<unknown> = Promise.resolve();
@@ -34,6 +35,7 @@ let lastCall = 0;
 let calls = 0;
 let gap = pace.gap;
 let visit = 0;
+let downUntil = 0; // after the network has failed a request outright, the rest fail at once until this time
 
 /**
  * Call when the reader moves to another page: requests still waiting in the
@@ -64,15 +66,20 @@ async function request<T>(key: string, url: string, init?: RequestInit, persist 
   const run = async (): Promise<T> => {
     if (memory.has(key)) return memory.get(key) as T;
     if (asked !== visit) throw new SefariaError('The reader left this page');
+    const unreachable = () => new SefariaError('Could not reach Sefaria. Check the connection');
+    if (Date.now() < downUntil) throw unreachable();
     let lastError: SefariaError = new SefariaError('Sefaria did not answer');
+    let network = false;
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
       let limited = false;
+      network = false;
       const wait = lastCall + gap - Date.now();
       if (wait > 0) await sleep(wait);
       lastCall = Date.now();
       calls++;
       try {
-        const res = await fetcher(url, init);
+        const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
+        const res = await fetcher(url, signal ? { ...init, signal } : init);
         if (res.ok) {
           const text = await res.text();
           let data: unknown;
@@ -86,10 +93,11 @@ async function request<T>(key: string, url: string, init?: RequestInit, persist 
         }
         limited = res.status === 429;
         lastError = new SefariaError(limited ? 'Sefaria is receiving too many requests right now' : `Sefaria answered ${res.status}`, res.status);
-        if (res.status === 404 || res.status === 400) break;
+        if (!limited && res.status < 500) break; // a refusal will not change on a second try
       } catch (e) {
         if (e instanceof SefariaError && e.status === 404) throw e;
-        lastError = e instanceof SefariaError ? e : new SefariaError('Could not reach Sefaria. Check the connection.');
+        network = !(e instanceof SefariaError);
+        lastError = e instanceof SefariaError ? e : unreachable();
       }
       if (attempt < RETRIES) {
         const rest = (limited ? pace.limitWait : pace.busyWait) * 2 ** attempt;
@@ -97,6 +105,8 @@ async function request<T>(key: string, url: string, init?: RequestInit, persist 
         await sleep(rest);
       }
     }
+    // The network itself failed: spare every waiting request the same slow discovery.
+    if (network) downUntil = Date.now() + pace.downFor;
     throw lastError;
   };
   const p = tail.then(run, run);
@@ -129,6 +139,12 @@ const EPITHETS = new Set(['המלך', 'המלכה', 'הנביא', 'הנביאה'
  * title to a name: לבן בן בתואל, המלך מנשה. Those still match לבן and מנשה.
  * A name that only appears as somebody's parent (רחל בת לבן for לבן) does not.
  */
+/** The name alone from a Sefaria title: דוד המלך -> דוד, לבן בן בתואל -> לבן. */
+export function ownName(title: string): string {
+  const t = stripMarks(title).replace(/[^\u05D0-\u05EA ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.split(/ (?:בן|בת|בר) /)[0].split(' ').filter(w => !EPITHETS.has(w)).join(' ');
+}
+
 export function titleNames(title: string, name: string, person: boolean): boolean {
   const clean = (s: string) => stripMarks(s).replace(/[^\u05D0-\u05EAA-Za-z ]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   const t = clean(title), n = clean(name);
@@ -160,7 +176,8 @@ export async function suggestHebrew(english: string): Promise<{ he: string; en: 
   for (const t of topics) {
     try {
       const topic = await getTopic(t.key as string);
-      if (topic.he) out.push({ he: topic.he, en: topic.en, slug: topic.slug });
+      const name = ownName(topic.he);
+      if (name && !out.some(o => o.he === name)) out.push({ he: name, en: topic.en, slug: topic.slug });
     } catch { /* skip a topic that will not load */ }
   }
   return out;

@@ -58,17 +58,25 @@ function writeHash(input: StudyInput): string {
   return `#/study?${q.toString()}`;
 }
 
-function readBirth(): BirthInput | null {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(BIRTH_KEY) ?? 'null') as BirthInput | null;
-    return v && Number.isInteger(v.year) && Number.isInteger(v.month) && Number.isInteger(v.day) ? v : null;
-  } catch { return null; }
+// Birth dates, each kept with the study it was entered for. Memory first, so a
+// browser that blocks storage still shows the date; storage only survives a reload.
+const births = new Map<string, BirthInput>();
+const validBirth = (v: unknown): v is BirthInput => {
+  const b = v as BirthInput | null;
+  return !!b && Number.isInteger(b.year) && Number.isInteger(b.month) && Number.isInteger(b.day);
+};
+try {
+  const saved = JSON.parse(sessionStorage.getItem(BIRTH_KEY) ?? '{}') as Record<string, unknown>;
+  for (const [hash, b] of Object.entries(saved)) if (validBirth(b)) births.set(hash, b);
+} catch { /* nothing saved, or storage is unavailable */ }
+
+function readBirth(hash: string): BirthInput | null {
+  return births.get(hash) ?? null;
 }
-function writeBirth(b: BirthInput | null): void {
-  try {
-    if (b) sessionStorage.setItem(BIRTH_KEY, JSON.stringify(b));
-    else sessionStorage.removeItem(BIRTH_KEY);
-  } catch { /* private mode: the date simply is not remembered */ }
+function writeBirth(hash: string, b: BirthInput | null): void {
+  if (b) births.set(hash, b); else births.delete(hash);
+  try { sessionStorage.setItem(BIRTH_KEY, JSON.stringify(Object.fromEntries(births))); }
+  catch { /* private mode: the date is kept until the tab is reloaded */ }
 }
 
 // ───────────────────────────── pages ─────────────────────────────
@@ -78,12 +86,12 @@ let last: StudyInput | null = null;
 function showEntry(): void {
   document.body.dataset.page = 'entry';
   document.title = 'Toldot Shem: study a Hebrew name';
-  const initial: Partial<EntryValues> = { ...(last ?? {}), birth: readBirth() };
+  const initial: Partial<EntryValues> = { ...(last ?? {}), birth: last ? readBirth(writeHash(last)) : null };
   replace(app, entryPage({
     initial,
     onSubmit: v => {
-      writeBirth(v.birth);
       const hash = writeHash(cleanInput(v));
+      writeBirth(hash, v.birth);
       if (location.hash === hash) void showStudy(); else location.hash = hash;
     },
   }));
@@ -107,7 +115,7 @@ async function showStudy(): Promise<void> {
       tanakh: data.tanakh,
       lineage: new Lineage(data.lineage),
       zoharSections: data.zohar,
-      birth: readBirth(),
+      birth: readBirth(writeHash(input)),
       onNew: () => { location.hash = '#/'; },
     }));
     window.scrollTo(0, 0);

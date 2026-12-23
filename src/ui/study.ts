@@ -18,14 +18,18 @@ export interface StudyDeps {
   onNew: () => void;
 }
 
+/** Stops the previous study page listening for Sefaria's pauses. */
+let stopListening: (() => void) | null = null;
+
 export function studyPage(study: Study, deps: StudyDeps): HTMLElement {
-  let refreshMeetings = () => {};
+  const watchers: (() => void)[] = [];
   const ctx: Ctx = {
     tanakh: deps.tanakh,
     lineage: deps.lineage,
     study,
     resolved: new Map<string, Topic>(),
-    onResolved: () => refreshMeetings(),
+    onResolved: () => watchers.forEach(fn => fn()),
+    watch: fn => { watchers.push(fn); },
   };
 
   const copied = el('span', { class: 'copied', role: 'status' });
@@ -49,8 +53,9 @@ export function studyPage(study: Study, deps: StudyDeps): HTMLElement {
   // Sefaria sometimes asks for a pause; say so instead of looking stuck.
   const notice = el('p', { class: 'throttle', role: 'status', hidden: true });
   let noticeTimer = 0;
-  const off = onThrottle(ms => {
-    if (!notice.isConnected) { off(); return; }
+  stopListening?.();
+  stopListening = onThrottle(ms => {
+    if (!notice.isConnected) return;
     notice.hidden = false;
     notice.textContent = `Sefaria asked for a short pause. The remaining passages will arrive in about ${Math.ceil(ms / 1000)} seconds, a little more slowly.`;
     window.clearTimeout(noticeTimer);
@@ -59,7 +64,7 @@ export function studyPage(study: Study, deps: StudyDeps): HTMLElement {
 
   const units = study.units.map(u => unitSection(u, ctx, u.key));
   const meet = meetings(ctx);
-  if (meet) refreshMeetings = meet.refresh;
+  if (meet) ctx.watch(meet.refresh);
   const birth = deps.birth ? birthSection(study, deps.birth, deps.zoharSections) : null;
 
   const nav: [string, HTMLElement | string][] = [
@@ -72,9 +77,14 @@ export function studyPage(study: Study, deps: StudyDeps): HTMLElement {
   if (birth) nav.push(['#birth', 'The day of birth']);
   nav.push(['#method', 'How it was checked']);
 
+  // Scroll to a section and take keyboard focus there too, so the next Tab continues from it.
   const jump = (hash: string) => (e: Event) => {
     e.preventDefault();
-    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
   };
 
   const page = el('div', { class: 'study' },

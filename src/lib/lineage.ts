@@ -67,14 +67,17 @@ export class Lineage {
   }
 
   /**
-   * The parent a line is traced through: the father where Sefaria records one,
-   * otherwise whichever parent has the longer recorded ancestry.
+   * The parent a line is traced through: the father where Sefaria records one.
+   * Sefaria leaves the gender of some people unrecorded, so failing a known
+   * father the line takes a parent who is not known to be the mother, and only
+   * then whichever parent has the longer recorded ancestry.
    */
   mainParent(slug: string): string | undefined {
     const parents = this.nodes[slug]?.p ?? [];
     if (parents.length === 0) return undefined;
     const fathers = parents.filter(p => this.nodes[p]?.g === 'm');
-    const pool = fathers.length ? fathers : parents;
+    const notMothers = parents.filter(p => this.nodes[p]?.g !== 'f');
+    const pool = fathers.length ? fathers : notMothers.length ? notMothers : parents;
     return [...pool].sort((a, b) => this.depth(b) - this.depth(a))[0];
   }
 
@@ -104,6 +107,9 @@ export class Lineage {
       if (seen.has(cur)) return null;
       seen.add(cur);
       if (this.needsFetch(cur)) return cur;
+      // Both parents are looked up before one is chosen, so the choice is made knowing who is who.
+      const unknown = (this.nodes[cur]?.p ?? []).find(p => this.needsFetch(p));
+      if (unknown) return unknown;
       const main = this.mainParent(cur);
       if (!main) return null;
       cur = main;

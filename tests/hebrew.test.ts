@@ -45,6 +45,16 @@ describe('normalising', () => {
   it('splits at punctuation, maqaf included', () => {
     expect(hebrewWords('הַר־צִיּוֹן, (כתיב) [קרי]')).toEqual(['הר', 'ציון', 'כתיב', 'קרי']);
   });
+  it('reads ready-made letter forms as plain letters', () => {
+    expect(hebrewWords('\uFB2Aלום')).toEqual(['שלום']);            // shin with its dot as one character
+    expect(hebrewWords('\uFB4F')).toEqual(['אל']);                 // the alef-lamed ligature
+  });
+  it('does not break a word at an apostrophe or a geresh', () => {
+    expect(hebrewWords("ז'אן")).toEqual(['זאן']);
+    expect(hebrewWords('ג׳ורג׳')).toEqual(['גורג']);
+    expect(hebrewWords('רמב״ם')).toEqual(['רמבם']);
+    expect(hebrewWords("'בן' 'ציון'")).toEqual(['בן', 'ציון']);    // marks around words still separate nothing
+  });
   it('normalises a typed name', () => {
     expect(normalizeName('  בֶּן   צִיּוֹן ')).toBe('בן ציון');
   });

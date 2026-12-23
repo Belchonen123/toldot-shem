@@ -55,7 +55,9 @@ export function stripCantillation(s: string): string {
 
 /** Hebrew words of a string, without marks or punctuation. */
 export function hebrewWords(s: string): string[] {
-  const clean = stripMarks(s).replace(/[^\u05D0-\u05EA]+/g, ' ').trim();
+  const clean = stripMarks(s.normalize('NFKC'))              // ready-made letter-with-dot forms become plain letters
+    .replace(/(?<=[\u05D0-\u05EA])['’`"׳״](?=[\u05D0-\u05EA])/g, '') // an apostrophe or geresh inside a word is not a break
+    .replace(/[^\u05D0-\u05EA]+/g, ' ').trim();
   return clean ? clean.split(' ') : [];
 }
 

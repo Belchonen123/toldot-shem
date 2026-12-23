@@ -47,6 +47,7 @@ a { color: var(--sienna); text-decoration-thickness: 1px; text-underline-offset:
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--tekhelet); outline-offset: 3px; border-radius: 3px; }
 .entry :focus-visible, .cover :focus-visible, .bar :focus-visible { outline-color: var(--tekhelet-light); }
+section:focus, section:focus-visible { outline: none; }
 .nowrap { white-space: nowrap; }
 
 button { font: inherit; color: inherit; cursor: pointer; }

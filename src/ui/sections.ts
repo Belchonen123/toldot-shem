@@ -178,8 +178,9 @@ export function birthSection(study: Study, birth: BirthInput, sections: ZoharSec
   const portion = b.portion;
   const zoharParts = portion.names.map(name => ({ name, section: zoharForParsha(sections, name) }));
   const birthdays = upcomingBirthdays(b.hdate, 10);
-  const kind = study.input.link === 'bat' ? 'bat' : 'bar';
-  const mitzvah = mitzvahDate(b.hdate, kind, birth.israel);
+  // Only a parent's name says son or daughter; without one, both ages are given.
+  const kinds: ('bar' | 'bat')[] = study.input.link === 'bat' ? ['bat'] : study.input.link === 'ben' ? ['bar'] : ['bat', 'bar'];
+  const mitzvot = kinds.flatMap(kind => { const m = mitzvahDate(b.hdate, kind, birth.israel); return m ? [{ kind, m }] : []; });
   const label = study.input.english || study.full;
 
   const saveCalendar = () => {
@@ -212,19 +213,21 @@ export function birthSection(study: Study, birth: BirthInput, sections: ZoharSec
     zoharParts.map(p => p.section
       ? sourceBlock(`Zohar, ${p.section.en} 1`, { open: true, maxSegments: 2 })
       : el('p', { class: 'none' }, `The Zohar as Sefaria arranges it has no section for ${p.name}. `, link('https://www.sefaria.org/Zohar', 'Browse the Zohar on Sefaria'), '.')),
-    el('h3', null, 'The Hebrew birthday in coming years'),
-    el('table', { class: 'dates' },
-      el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Hebrew date'), el('th', { scope: 'col' }, 'Falls on'), el('th', { scope: 'col' }, 'Age'))),
-      el('tbody', null, birthdays.map(a => el('tr', null,
-        el('th', { scope: 'row' }, he('span', null, a.he)), el('td', null, formatDate(a.date)), el('td', null, a.age))))),
-    el('p', null, el('button', { type: 'button', class: 'quiet-button', onclick: saveCalendar }, 'Save these dates as a calendar file'),
-      el('span', { class: 'fine' }, ' Opens in Google Calendar, Apple Calendar or Outlook.')),
-    mitzvah
-      ? el('p', null,
-        `The ${kind === 'bat' ? 'twelfth' : 'thirteenth'} Hebrew birthday, the age of mitzvot for a ${kind === 'bat' ? 'girl' : 'boy'}, `,
-        mitzvah.date.getTime() < Date.now() ? 'fell on ' : 'falls on ',
-        el('strong', null, formatDate(mitzvah.date)), ` (${mitzvah.en}). The portion of that week: ${mitzvah.reading.en}.`)
+    birthdays.length
+      ? [
+        el('h3', null, 'The Hebrew birthday in coming years'),
+        el('table', { class: 'dates' },
+          el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Hebrew date'), el('th', { scope: 'col' }, 'Falls on'), el('th', { scope: 'col' }, 'Age'))),
+          el('tbody', null, birthdays.map(a => el('tr', null,
+            el('th', { scope: 'row' }, he('span', null, a.he)), el('td', null, formatDate(a.date)), el('td', null, a.age))))),
+        el('p', null, el('button', { type: 'button', class: 'quiet-button', onclick: saveCalendar }, 'Save these dates as a calendar file'),
+          el('span', { class: 'fine' }, ' Opens in Google Calendar, Apple Calendar or Outlook.')),
+      ]
       : null,
+    mitzvot.map(({ kind, m }) => el('p', null,
+      `The ${kind === 'bat' ? 'twelfth' : 'thirteenth'} Hebrew birthday, the age of mitzvot for a ${kind === 'bat' ? 'girl' : 'boy'}, `,
+      m.date.getTime() < Date.now() ? 'fell on ' : 'falls on ',
+      el('strong', null, formatDate(m.date)), ` (${m.en}). The portion of that week: ${m.reading.en}.`)),
     el('p', { class: 'fine' },
       'Dates are computed on this device with Hebcal, an open-source Hebrew calendar. A birthday in Adar, or on the 30th of a month that is sometimes short, follows Hebcal’s published rules; communities differ, so check with your rav before fixing a date for a celebration. The birth date is not sent anywhere.'),
   );

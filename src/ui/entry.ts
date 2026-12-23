@@ -1,5 +1,5 @@
 // The first page: write a name.
-import type { BirthInput } from '../lib/calendar';
+import { MAX_YEAR, MIN_YEAR, type BirthInput } from '../lib/calendar';
 import { hebrewWords } from '../lib/hebrew';
 import { suggestHebrew } from '../lib/sefaria';
 import type { Link, StudyInput } from '../lib/study';
@@ -36,13 +36,14 @@ export function entryPage(deps: EntryDeps): HTMLElement {
 
   const b = init.birth;
   const iso = b ? `${b.year}-${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}` : '';
-  const date = el('input', { id: 'birth', name: 'birth', type: 'date', 'aria-label': 'Date of birth', min: '1800-01-01', max: '2200-12-31', value: iso });
+  const date = el('input', { id: 'birth', name: 'birth', type: 'date', 'aria-label': 'Date of birth', 'aria-describedby': 'birth-error', min: '1800-01-01', max: '2200-12-31', value: iso });
   const sunset = el('input', { id: 'sunset', name: 'sunset', type: 'checkbox', checked: b?.afterSunset });
   const cycle = el('select', { id: 'cycle', name: 'cycle' },
     el('option', { value: 'diaspora', selected: !b?.israel }, 'Outside Israel'),
     el('option', { value: 'israel', selected: b?.israel }, 'In Israel'));
 
   const error = el('p', { class: 'field-error', id: 'given-error', role: 'alert' });
+  const dateError = el('p', { class: 'field-error', id: 'birth-error', role: 'alert' });
   const suggestions = el('div', { class: 'suggestions', 'aria-live': 'polite' });
 
   let active: HTMLInputElement = given;
@@ -61,13 +62,13 @@ export function entryPage(deps: EntryDeps): HTMLElement {
   const suggest = () => {
     const raw = given.value.trim();
     window.clearTimeout(timer);
-    if (!/^[A-Za-z][A-Za-z '\-]{1,30}$/.test(raw)) { replace(suggestions); return; }
+    if (!/^[A-Za-z][A-Za-z '\-]{1,30}$/.test(raw)) { asked = ''; replace(suggestions); return; }
     timer = window.setTimeout(async () => {
       asked = raw;
       replace(suggestions, el('p', { class: 'loading' }, 'Looking for Hebrew spellings on Sefaria'));
       try {
         const list = await suggestHebrew(raw);
-        if (asked !== raw) return;
+        if (asked !== raw || given.value.trim() !== raw) return; // the field has moved on
         replace(suggestions, list.length
           ? [el('span', { class: 'suggest-label' }, 'Did you mean'),
             ...list.map(s => el('button', { type: 'button', class: 'chip', onclick: () => {
@@ -77,7 +78,7 @@ export function entryPage(deps: EntryDeps): HTMLElement {
             } }, he('span', null, s.he), ` ${s.en}`))]
           : el('p', { class: 'fine' }, 'Sefaria has no biblical figure under that spelling. Open the letter board to write the name in Hebrew.'));
       } catch {
-        if (asked === raw) replace(suggestions, el('p', { class: 'fine' }, 'Sefaria did not answer. Open the letter board to write the name in Hebrew.'));
+        if (asked === raw && given.value.trim() === raw) replace(suggestions, el('p', { class: 'fine' }, 'Sefaria did not answer. Open the letter board to write the name in Hebrew.'));
       }
     }, 550);
   };
@@ -85,24 +86,33 @@ export function entryPage(deps: EntryDeps): HTMLElement {
   given.addEventListener('input', () => { refresh(); suggest(); });
   parent.addEventListener('input', refresh);
   linkSel.addEventListener('change', refresh);
-  given.addEventListener('focus', () => { active = given; });
-  parent.addEventListener('focus', () => { active = parent; });
-
-  const insert = (text: string) => {
-    const start = active.selectionStart ?? active.value.length, end = active.selectionEnd ?? active.value.length;
-    active.value = active.value.slice(0, start) + text + active.value.slice(end);
-    active.focus();
-    active.setSelectionRange(start + text.length, start + text.length);
+  // The letter board writes at the place the caret was when the field was last used.
+  // Focus stays on the board, so a keyboard user can press one key after another.
+  const caret = new Map<HTMLInputElement, [number, number]>();
+  const remember = (f: HTMLInputElement) => () => { caret.set(f, [f.selectionStart ?? f.value.length, f.selectionEnd ?? f.value.length]); };
+  for (const f of [given, parent]) {
+    f.addEventListener('focus', () => { active = f; });
+    for (const ev of ['blur', 'keyup', 'click', 'input']) f.addEventListener(ev, remember(f));
+  }
+  const place = (): [number, number] => {
+    const [a, b] = caret.get(active) ?? [active.value.length, active.value.length];
+    return [Math.min(a, active.value.length), Math.min(b, active.value.length)];
+  };
+  const write = (from: number, to: number, text: string) => {
+    active.value = active.value.slice(0, from) + text + active.value.slice(to);
+    const at = from + text.length;
+    caret.set(active, [at, at]);
+    if (document.activeElement === active) active.setSelectionRange(at, at);
+    window.clearTimeout(timer);
+    asked = '';
+    replace(suggestions);
     refresh();
   };
+  const insert = (text: string) => { const [a, b] = place(); write(a, b, text); };
   const erase = () => {
-    const start = active.selectionStart ?? active.value.length, end = active.selectionEnd ?? active.value.length;
-    if (start === end && start === 0) return;
-    const from = start === end ? start - 1 : start;
-    active.value = active.value.slice(0, from) + active.value.slice(end);
-    active.focus();
-    active.setSelectionRange(from, from);
-    refresh();
+    const [a, b] = place();
+    if (a === b && a === 0) return;
+    write(a === b ? a - 1 : a, b, '');
   };
 
   const board = el('div', { class: 'board', id: 'board', hidden: true },
@@ -131,9 +141,19 @@ export function entryPage(deps: EntryDeps): HTMLElement {
       return;
     }
     let birth: BirthInput | null = null;
+    dateError.textContent = '';
     if (date.value) {
       const [y, m, d] = date.value.split('-').map(Number);
+      if (!(y >= MIN_YEAR && y <= MAX_YEAR)) {
+        dateError.textContent = `Enter a year between ${MIN_YEAR} and ${MAX_YEAR}, or clear the date.`;
+        date.focus();
+        return;
+      }
       birth = { year: y, month: m, day: d, afterSunset: sunset.checked, israel: cycle.value === 'israel' };
+    } else if (date.validity.badInput) {
+      dateError.textContent = 'That date is not complete. Finish it, or clear it.';
+      date.focus();
+      return;
     }
     deps.onSubmit({
       given: g,
@@ -145,6 +165,9 @@ export function entryPage(deps: EntryDeps): HTMLElement {
   };
 
   const useExample = (x: (typeof EXAMPLES)[number]) => {
+    window.clearTimeout(timer);
+    asked = '';
+    replace(suggestions);
     given.value = x.given; parent.value = x.parent; linkSel.value = x.link; english.value = x.english;
     refresh();
     given.focus();
@@ -171,7 +194,8 @@ export function entryPage(deps: EntryDeps): HTMLElement {
         date,
         el('label', { class: 'check', for: 'sunset' }, sunset, 'Born after sunset'),
         el('label', { class: 'inline', for: 'cycle' }, 'Torah readings as read', cycle)),
-      el('p', { class: 'help' }, 'Adds the Hebrew date, the Torah portion of that week and the Zohar on it. The date stays on this device.')),
+      el('p', { class: 'help' }, 'Adds the Hebrew date, the Torah portion of that week and the Zohar on it. The date stays on this device.'),
+      dateError),
     el('button', { type: 'submit', class: 'primary' }, 'Study this name'),
     el('p', { class: 'examples' }, 'Or begin with ',
       EXAMPLES.flatMap((x, i) => [i ? ', ' : '', el('button', { type: 'button', class: 'text-button', onclick: () => useExample(x) }, he('span', null, `${x.given} ${x.link === 'bat' ? 'בת' : 'בן'} ${x.parent}`))]), '.'),
