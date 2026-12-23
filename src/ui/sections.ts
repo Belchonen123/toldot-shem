@@ -1,14 +1,43 @@
 // The report sections that are not about a single word: the whole name, where
 // the words meet, a verse for the name, the day of birth, and the method.
-import { hebrewBirth, makeIcs, mitzvahDate, upcomingBirthdays, type BirthInput } from '../lib/calendar';
 import { CONNECTORS, baseLetter, hebrewNumeral, letterInfo } from '../lib/hebrew';
-import { COMMERCIAL, topicLink } from '../lib/sefaria';
-import { rankNameVerses, type Study } from '../lib/study';
+import { COMMERCIAL, refLink, topicLink } from '../lib/sefaria';
+import { rankNameVerses, type NameLayout, type Study } from '../lib/study';
+import { zoharLetter } from '../lib/zohar';
 import type { Tanakh } from '../lib/tanakh';
-import { zoharForParsha, type ZoharSection } from '../lib/zohar';
-import { el, formatDate, he, link, plural, replace, type Child } from './dom';
+import { el, he, link, plural, replace, type Child } from './dom';
 import { sourceBlock } from './source';
 import type { Ctx } from './unit';
+
+// ───────────────── the letters, for the printed study ─────────────────
+
+/**
+ * On screen a reader chooses a letter and reads its passage. Paper cannot be
+ * chosen from, so the printed study lists every letter of the name once, with
+ * what the Zohar has it say and what it is told, and where to read the passage.
+ */
+export function lettersForPrint(study: NameLayout): HTMLElement {
+  const seen = new Set<string>();
+  const rows: Child[] = [];
+  for (const l of study.letters) {
+    const z = l.role === 'space' ? undefined : zoharLetter(l.ch);
+    const info = z ? letterInfo(z.letter) : undefined;
+    if (!z || !info || seen.has(z.letter)) continue;
+    seen.add(z.letter);
+    rows.push(el('div', { class: 'print-letter' },
+      he('span', { class: 'print-letter-glyph' }, z.letter),
+      el('div', null,
+        el('h3', null, info.en, ' ', he('span', null, info.he), el('span', { class: 'print-letter-n' }, ` ${info.value}`)),
+        el('p', null, z.plea, ' ', z.answer),
+        el('p', { class: 'ref-list' }, z.refs.map(r => link(refLink(r), r))))));
+  }
+  return el('section', { id: 'letters-print', class: 'print-only' },
+    el('p', { class: 'kicker' }, 'The letters'),
+    el('h2', null, 'The letters of the name in the Zohar'),
+    el('p', null,
+      'Before the world was made, the Zohar says, each letter came before the Holy One and asked that creation begin with her. These are the letters of this name, each once, in the order they are written. The lines are adapted from the Soncino translation (London, 1933, public domain); the passages themselves are in the Zohar, Introduction 6:22-39, on Sefaria.'),
+    rows);
+}
 
 // ───────────────────────── the whole name ─────────────────────────
 
@@ -153,83 +182,6 @@ export function nameVerse(ctx: Ctx): HTMLElement {
         el('p', { class: 'fine' }, 'Which verse a person says is a matter of family and community custom. Ask your rav which is yours.'),
       ]
       : el('p', null, 'No verse in this edition of Tanakh opens and closes with those two letters.'),
-  );
-}
-
-// ───────────────────────── the day of birth ─────────────────────────
-
-function download(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = el('a', { href: url, download: name });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function birthSection(study: Study, birth: BirthInput, sections: ZoharSection[]): HTMLElement {
-  let b;
-  try { b = hebrewBirth(birth); }
-  catch (e) {
-    return el('section', { id: 'birth' }, el('h2', null, 'The day of birth'),
-      el('p', { class: 'failed' }, e instanceof Error ? e.message : 'That date could not be read.'));
-  }
-  const civil = new Date(birth.year, birth.month - 1, birth.day);
-  const portion = b.portion;
-  const zoharParts = portion.names.map(name => ({ name, section: zoharForParsha(sections, name) }));
-  const birthdays = upcomingBirthdays(b.hdate, 10);
-  // Only a parent's name says son or daughter; without one, both ages are given.
-  const kinds: ('bar' | 'bat')[] = study.input.link === 'bat' ? ['bat'] : study.input.link === 'ben' ? ['bar'] : ['bat', 'bar'];
-  const mitzvot = kinds.flatMap(kind => { const m = mitzvahDate(b.hdate, kind, birth.israel); return m ? [{ kind, m }] : []; });
-  const label = study.input.english || study.full;
-
-  const saveCalendar = () => {
-    const events = birthdays.map(a => ({
-      date: a.date,
-      title: `Hebrew birthday: ${label}`,
-      description: `${a.en}. Turning ${a.age} by the Hebrew calendar. Computed with Hebcal.`,
-    }));
-    download('hebrew-birthday.ics', makeIcs(events), 'text/calendar');
-  };
-
-  return el('section', { id: 'birth', class: 'birth' },
-    el('p', { class: 'kicker' }, 'The calendar'),
-    el('h2', null, 'The day of birth'),
-    he('p', { class: 'whole-name' }, `${b.weekdayHe}, ${b.he}`),
-    el('p', null,
-      birth.afterSunset
-        ? `After sunset on ${formatDate(civil)}, the Hebrew date was already the next day’s: ${b.weekdayEn}, ${b.en}`
-        : `${formatDate(civil)} was ${b.en}`,
-      b.holidays.length ? `, ${b.holidays.map(h => h.en).join(', ')}.` : '.',
-      birth.afterSunset ? ' The Hebrew day begins at sunset.' : ' If the birth was after sunset, the Hebrew date is one day later; change that on the first page.'),
-    el('h3', null, 'The Torah portion of that week'),
-    el('p', null,
-      b.reading.festival
-        ? `The Shabbat of that week was ${b.reading.en}, when a festival reading takes the place of the weekly portion. The cycle resumed with `
-        : `The portion read on the Shabbat of that week (${formatDate(b.reading.shabbat)}) was `,
-      el('strong', null, portion.en), ' (', he('span', null, portion.he), '), by the ', birth.israel ? 'Israel' : 'diaspora', ' cycle.'),
-    el('h3', null, 'The Zohar on that portion'),
-    el('p', null, 'The Zohar is arranged by the weekly portions, so a week of the year has a place in it. This is how that section opens.'),
-    zoharParts.map(p => p.section
-      ? sourceBlock(`Zohar, ${p.section.en} 1`, { open: true, maxSegments: 2 })
-      : el('p', { class: 'none' }, `The Zohar as Sefaria arranges it has no section for ${p.name}. `, link('https://www.sefaria.org/Zohar', 'Browse the Zohar on Sefaria'), '.')),
-    birthdays.length
-      ? [
-        el('h3', null, 'The Hebrew birthday in coming years'),
-        el('table', { class: 'dates' },
-          el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Hebrew date'), el('th', { scope: 'col' }, 'Falls on'), el('th', { scope: 'col' }, 'Age'))),
-          el('tbody', null, birthdays.map(a => el('tr', null,
-            el('th', { scope: 'row' }, he('span', null, a.he)), el('td', null, formatDate(a.date)), el('td', null, a.age))))),
-        el('p', null, el('button', { type: 'button', class: 'quiet-button', onclick: saveCalendar }, 'Save these dates as a calendar file'),
-          el('span', { class: 'fine' }, ' Opens in Google Calendar, Apple Calendar or Outlook.')),
-      ]
-      : null,
-    mitzvot.map(({ kind, m }) => el('p', null,
-      `The ${kind === 'bat' ? 'twelfth' : 'thirteenth'} Hebrew birthday, the age of mitzvot for a ${kind === 'bat' ? 'girl' : 'boy'}, `,
-      m.date.getTime() < Date.now() ? 'fell on ' : 'falls on ',
-      el('strong', null, formatDate(m.date)), ` (${m.en}). The portion of that week: ${m.reading.en}.`)),
-    el('p', { class: 'fine' },
-      'Dates are computed on this device with Hebcal, an open-source Hebrew calendar. A birthday in Adar, or on the 30th of a month that is sometimes short, follows Hebcal’s published rules; communities differ, so check with your rav before fixing a date for a celebration. The birth date is not sent anywhere.'),
   );
 }
 

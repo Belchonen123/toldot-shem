@@ -27,6 +27,28 @@ describe('Tanakh index', () => {
   });
 });
 
+describe('loading in a browser', () => {
+  it('indexes in short slices and ends with the same index', async () => {
+    // A clock that jumps 4 ms per reading: every second chapter uses up the 6 ms budget.
+    let pauses = 0, clock = 0;
+    const slow = await Tanakh.load(data, async () => { pauses++; }, 6, () => (clock += 4));
+    expect(pauses).toBeGreaterThan(300);           // 929 chapters, a pause about every other one
+    expect(pauses).toBeLessThan(929);
+    expect(slow.verseCount).toBe(t.verseCount);
+    expect(slow.distinctWords).toBe(t.distinctWords);
+    for (const w of ['ציון', 'אברהם', 'רחל', 'ובני']) expect(slow.word(w)).toEqual(t.word(w));
+    expect(slow.ref(23205).ref).toBe(t.ref(23205).ref);
+  });
+
+  it('finds prefixed forms by trying the prefixes, not by scanning every word', () => {
+    const forms = t.prefixed('ציון');
+    expect(forms.map(f => f.form)).toEqual(expect.arrayContaining(['בציון', 'מציון', 'לציון', 'ולציון', 'הציון', 'ומציון']));
+    expect(forms.every(f => f.form.endsWith('ציון') && f.form.length <= 7)).toBe(true);
+    expect(forms[0].form).toBe('בציון');           // the commonest form comes first
+    expect(t.prefixed('זלמן')).toEqual([]);
+  });
+});
+
 describe('reference packet counts', () => {
   it.each([
     ['ציון', 108],

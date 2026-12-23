@@ -12,9 +12,29 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- A shared link opens a study, not the first page: keep the first page's words from flashing by. -->
+    <script>
+      if (location.hash.indexOf('#/study') === 0) {
+        document.documentElement.className = 'deep';
+        // A study asks Sefaria for passages straight away; open that connection now.
+        // The first page does not do this: it contacts Sefaria only once a name is given.
+        var l = document.createElement('link'); l.rel = 'preconnect'; l.href = 'https://www.sefaria.org'; l.crossOrigin = 'anonymous';
+        document.head.appendChild(l);
+      }
+    </script>
+    <div id="app">
+      <!-- Painted at once, before the script arrives; the script then draws the same page with its form. -->
+      <div class="entry shell">
+        <header class="entry-mast"><span>Toldot Shem</span><span class="mast-sub">the generations of a name</span></header>
+        <main>
+          <div class="cover-stage"><p class="name preview" lang="he" dir="rtl" aria-hidden="true"><span class="name-line name-given">תולדות שם</span></p></div>
+          <h1 class="entry-title">Study a Hebrew name</h1>
+          <p class="entry-lede">Write a name and read it the old way: letter by letter in the Zohar, word by word through Tanakh, and by the day it was given. Every passage comes from Sefaria with its reference.</p>
+        </main>
+      </div>
+    </div>
     <noscript>
-      <p style="font: 18px/1.6 Georgia, serif; max-width: 34rem; margin: 4rem auto; padding: 0 1rem;">
+      <p style="font: 18px/1.6 Georgia, serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #f4ecdb;">
         Toldot Shem needs JavaScript to search the Tanakh index and to fetch passages from Sefaria.
       </p>
     </noscript>

@@ -1,7 +1,7 @@
 // The cover: the name set in large letters. Each letter is a button that opens
 // the Zohar's account of that letter coming before the Holy One.
 import { baseLetter, letterInfo } from '../lib/hebrew';
-import type { Study } from '../lib/study';
+import type { NameLayout } from '../lib/study';
 import { ZOHAR_ENGLISH_EDITION, ZOHAR_LETTERS_OPENING, zoharLetter } from '../lib/zohar';
 import { el, he, replace, type Child } from './dom';
 import { sourceBlock } from './source';
@@ -24,33 +24,47 @@ export function reveal(stage: HTMLElement): void {
   window.setTimeout(() => show(true), 1200);
 }
 
-/** The ring of light behind the name: thin rays around a dark disc. */
+let halos = 0;
+
+/**
+ * The ring of light behind the name: thin rays around a dark disc.
+ * The rays fade toward their tips through a gradient on the stroke, and the
+ * ring's glow is two wider, fainter rings. Neither needs a mask or a filter,
+ * so a slow phone draws it once and only moves it as a layer afterwards.
+ */
 export function halo(): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '-200 -200 400 400');
-  svg.setAttribute('class', 'halo');
-  svg.setAttribute('aria-hidden', 'true');
-  const rays = document.createElementNS(NS, 'g');
-  rays.setAttribute('class', 'halo-rays');
+  const make = (tag: string, attrs: Record<string, string | number>) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    return node;
+  };
+  const id = `halo-fade-${++halos}`;
+  const svg = make('svg', { viewBox: '-200 -200 400 400', class: 'halo', 'aria-hidden': 'true' }) as SVGSVGElement;
+
+  const fade = make('radialGradient', { id, gradientUnits: 'userSpaceOnUse', cx: 0, cy: 0, r: 200 });
+  for (const [offset, opacity] of [[0.46, 0.62], [0.6, 0.34], [0.72, 0.1], [0.8, 0]]) {
+    fade.appendChild(make('stop', { offset, 'stop-color': '#e6be78', 'stop-opacity': opacity }));
+  }
+  const defs = make('defs', {});
+  defs.appendChild(fade);
+
+  const rays = make('g', { class: 'halo-rays', stroke: `url(#${id})` });
   const count = 144;
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
+    const angle = (i / count) * Math.PI * 2;
     // Ray length follows a fixed pattern, so the ring is the same on every visit.
     const len = 22 + 46 * Math.abs(Math.sin(i * 2.399963)) + (i % 9 === 0 ? 38 : 0);
     const r1 = 92, r2 = r1 + len;
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', (Math.cos(a) * r1).toFixed(2));
-    line.setAttribute('y1', (Math.sin(a) * r1).toFixed(2));
-    line.setAttribute('x2', (Math.cos(a) * r2).toFixed(2));
-    line.setAttribute('y2', (Math.sin(a) * r2).toFixed(2));
-    line.setAttribute('style', `--i:${i}`);
-    rays.appendChild(line);
+    rays.appendChild(make('line', {
+      x1: (Math.cos(angle) * r1).toFixed(2), y1: (Math.sin(angle) * r1).toFixed(2),
+      x2: (Math.cos(angle) * r2).toFixed(2), y2: (Math.sin(angle) * r2).toFixed(2),
+    }));
   }
-  const ring = document.createElementNS(NS, 'circle');
-  ring.setAttribute('r', '90');
-  ring.setAttribute('class', 'halo-ring');
-  svg.append(rays, ring);
+  svg.append(defs, rays,
+    make('circle', { r: 93.5, class: 'halo-glow wide' }),
+    make('circle', { r: 91.5, class: 'halo-glow' }),
+    make('circle', { r: 90, class: 'halo-ring' }));
   return svg;
 }
 
@@ -84,7 +98,7 @@ function letterPanel(ch: string): Child[] {
   ];
 }
 
-export function cover(study: Study): HTMLElement {
+export function cover(study: NameLayout): HTMLElement {
   const panel = el('div', { class: 'letter-panel', 'aria-live': 'polite' });
   const buttons: HTMLButtonElement[] = [];
 
@@ -132,6 +146,7 @@ export function cover(study: Study): HTMLElement {
   const node = el('section', { class: 'cover', id: 'letters' },
     stage,
     english ? el('p', { class: 'name-english' }, english) : null,
+    el('p', { class: 'cover-print' }, 'A study of the name: its letters in the Zohar, its words through Tanakh, and the day it was given.'),
     el('p', { class: 'cover-hint' },
       'Choose a letter. The Zohar tells how each one came before the Holy One, asking that the world be created through her.'),
     panel,

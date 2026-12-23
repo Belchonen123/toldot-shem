@@ -1,5 +1,6 @@
 // The first page: write a name.
-import { MAX_YEAR, MIN_YEAR, type BirthInput } from '../lib/calendar';
+import type { BirthInput } from '../lib/calendar';
+import { MAX_YEAR, MIN_YEAR } from '../lib/years';
 import { hebrewWords } from '../lib/hebrew';
 import { suggestHebrew } from '../lib/sefaria';
 import type { Link, StudyInput } from '../lib/study';

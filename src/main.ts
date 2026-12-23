@@ -1,16 +1,12 @@
-import '@fontsource-variable/newsreader/opsz.css';
-import '@fontsource-variable/newsreader/opsz-italic.css';
-import '@fontsource-variable/frank-ruhl-libre';
-import '@fontsource-variable/dm-sans';
 import './style.css';
 
 import type { BirthInput } from './lib/calendar';
 import { Lineage, type LineageData } from './lib/lineage';
 import { leavePage } from './lib/sefaria';
-import { buildStudy, cleanInput, type StudyInput } from './lib/study';
+import { buildStudy, cleanInput, layoutName, type StudyInput } from './lib/study';
 import { Tanakh, type TanakhData } from './lib/tanakh';
 import type { ZoharSection } from './lib/zohar';
-import { el, replace } from './ui/dom';
+import { replace } from './ui/dom';
 import { entryPage, type EntryValues } from './ui/entry';
 import { studyPage } from './ui/study';
 
@@ -36,7 +32,7 @@ function loadData(): Promise<Data> {
     json<TanakhData>('data/tanakh.json'),
     json<LineageData>('data/lineage.json'),
     json<{ sections: ZoharSection[] }>('data/zohar-sections.json'),
-  ]).then(([t, lineage, z]) => ({ tanakh: new Tanakh(t), lineage, zohar: z.sections }));
+  ]).then(async ([t, lineage, z]) => ({ tanakh: await Tanakh.load(t), lineage, zohar: z.sections }));
   dataPromise.catch(() => { dataPromise = null; });
   return dataPromise;
 }
@@ -96,37 +92,62 @@ function showEntry(): void {
     },
   }));
   window.scrollTo(0, 0);
-  void loadData().catch(() => undefined); // warm the index while the person types
+  warmSoon();
 }
+
+/**
+ * Fetch the Tanakh index ahead of need, but not in competition with the first
+ * paint: at the first touch or key press, or a few quiet seconds after the page
+ * has loaded, whichever comes first.
+ */
+let warming = false;
+function warmSoon(): void {
+  if (warming) return;
+  warming = true;
+  const go = (): void => { void loadData().catch(() => undefined); };
+  window.addEventListener('pointerdown', go, { once: true, passive: true });
+  window.addEventListener('keydown', go, { once: true });
+  const idle: (fn: () => void) => void = 'requestIdleCallback' in window ? fn => window.requestIdleCallback(fn) : fn => window.setTimeout(fn, 1);
+  const later = (): void => { window.setTimeout(() => idle(go), 3500); };
+  if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
+}
+
+let visits = 0;
 
 async function showStudy(): Promise<void> {
   const input = readHash();
   if (!input) { showEntry(); return; }
+  const visit = ++visits;
   last = input;
   document.body.dataset.page = 'study';
-  replace(app, el('div', { class: 'opening' },
-    el('p', { class: 'loading' }, 'Opening the Tanakh index')));
-  try {
-    const data = await loadData();
-    if (location.hash !== writeHash(input) && readHash()?.given !== input.given) return; // the person moved on
-    const study = buildStudy(data.tanakh, input);
-    document.title = `${input.english || study.full}: Toldot Shem`;
-    replace(app, studyPage(study, {
-      tanakh: data.tanakh,
-      lineage: new Lineage(data.lineage),
-      zoharSections: data.zohar,
-      birth: readBirth(writeHash(input)),
-      onNew: () => { location.hash = '#/'; },
-    }));
-    window.scrollTo(0, 0);
-  } catch (e) {
-    replace(app, el('div', { class: 'opening' },
-      el('p', { class: 'failed' }, `${e instanceof Error ? e.message : 'The index did not load'}. Check the connection. `,
-        el('button', { type: 'button', class: 'text-button', onclick: () => void showStudy() }, 'Try again'))));
-  }
+
+  // The name and its letters need no data, so they are on screen at once.
+  const layout = layoutName(input);
+  document.title = `${input.english || layout.full}: Toldot Shem`;
+  const page = studyPage(layout, () => { location.hash = '#/'; });
+  replace(app, page.node);
+  window.scrollTo(0, 0);
+
+  const open = async (): Promise<void> => {
+    try {
+      const data = await loadData();
+      if (visit !== visits) return; // the person moved on
+      page.fill(buildStudy(data.tanakh, input), {
+        tanakh: data.tanakh,
+        lineage: new Lineage(data.lineage),
+        zoharSections: data.zohar,
+        birth: readBirth(writeHash(input)),
+      });
+    } catch (e) {
+      if (visit !== visits) return;
+      page.fail(e instanceof Error ? e.message : 'The Tanakh index did not load', () => void open());
+    }
+  };
+  await open();
 }
 
 function route(): void {
+  visits++;    // whatever the last page was still waiting for is no longer wanted
   leavePage(); // requests the last page still had waiting are not worth sending
   if (readHash()) void showStudy(); else showEntry();
 }

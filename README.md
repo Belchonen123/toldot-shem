@@ -29,13 +29,30 @@ You write a name. The app returns a study of it, with every passage fetched live
 ## The checks
 
 ```
-npm test             # 109 offline checks
+npm test             # 112 offline checks of the logic
 npm run verify:live  # 7 checks against Sefaria itself, about 30 seconds
+npm run test:e2e     # the published build in five browser profiles, about 6 minutes
 ```
 
-The offline suite starts from a printed name study used as the reference for this build. That study reports, for one edition of the Tanakh, 23,206 verse records and these counts: ציון 108, חזקיהו 66, יחזקיהו 36, חזקיה 8, אברהם 128, בני ציון 2, and no verse with the phrase בן ציון. `tests/tanakh.test.ts` asserts every one of them against the index this app builds.
+**Offline.** The suite starts from a printed name study used as the reference for this build. That study reports, for one edition of the Tanakh, 23,206 verse records and these counts: ציון 108, חזקיהו 66, יחזקיהו 36, חזקיה 8, אברהם 128, בני ציון 2, and no verse with the phrase בן ציון. `tests/tanakh.test.ts` asserts every one of them against the index this app builds.
 
-The live suite fetches each of the sixteen Zohar paragraphs the app points to and confirms that all twenty-two letters are named where the app says they are, that the editions still carry the licences the app relies on, and that Hebcal and Sefaria name the same Torah portion this week.
+**Live.** Fetches each of the sixteen Zohar paragraphs the app points to and confirms that all twenty-two letters are named where the app says they are, that the editions still carry the licences the app relies on, and that Hebcal and Sefaria name the same Torah portion this week.
+
+**In browsers.** `e2e/` drives the published folder (`docs/`), served under a sub-path with gzip as GitHub Pages serves it, in Chromium, Firefox and WebKit on the desktop, and in an iPhone 14 profile (WebKit) and a Pixel 7 profile (Chromium). Each profile types a name into the real form, reads the study that comes back, uses it from the keyboard, saves the calendar file, checks that a birth date stays with its own study, and prints. Answers from Sefaria are kept on disk between profiles so each distinct request is made once; one request per study is always sent by the browser itself, so every engine proves it can reach Sefaria across origins.
+
+| Measured on the published build | Result |
+|---|---|
+| Browser profiles | 5 of 5 pass: Chromium, Firefox, WebKit, iPhone 14 (WebKit), Pixel 7 (Chromium) |
+| Accessibility audit (axe-core, WCAG 2.2 A and AA) on the first page, the first page with its letter board, a suggestion and an error showing, and a loaded study with everything opened | 0 violations in every profile |
+| Lighthouse, first page, phone profile (slow 4G, CPU slowed 4x) | Performance 99, Accessibility 100, Best Practices 100, SEO 100. First paint 1.2 s, largest paint 1.7 s, layout shift 0.009 |
+| Lighthouse, first page, desktop profile | 100, 100, 100, 100 |
+| Lighthouse, a shared study link, desktop profile | Performance 98, Accessibility 100, Best Practices 100, SEO 100 |
+| Lighthouse, a shared study link, phone profile with the slow network and CPU really applied | Performance 75 to 83 across runs, Accessibility 100, Best Practices 100, SEO 100. The name is on screen in 1.2 s and the largest paint is at 2.4 s with no layout shift; the score is held down by about a second of processing while a whole study is drawn on a CPU slowed fourfold |
+| First load | 144 KB over the wire: the page with its styles inside it, a 23 KB script and three fonts. The Tanakh index (672 KB) is fetched after the first paint and indexed in slices of a few milliseconds, so the page never freezes. The calendar code loads only when a birth date is given. A shared link shows the name and its letters at once and fills in the report when the index arrives. |
+| When the connection fails | Every part says so in plain words with a "Try again" button; the Tanakh counts still work; trying again after the connection returns succeeds |
+| Printed | A full-page cover, a page listing each letter of the name with what the Zohar says of it, each part of the report on its own sheet, page numbers. Checked by rendering every page of the PDF. |
+
+**Not covered by these checks:** a physical phone (the phone runs are browser profiles on a PC), Safari itself (WebKit is its engine, not the same build), and a screen reader read aloud (names, roles and focus order are asserted; nobody listened to it).
 
 ## Data that ships with the app
 
@@ -53,6 +70,7 @@ Rebuild them with `npm run data:tanakh`, `npm run data:lineage` and `npm run dat
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # static site in dist/
+npx playwright install chromium firefox webkit   # once, before npm run test:e2e
 ```
 
 The build is a static site with a relative base, so it runs from any folder.

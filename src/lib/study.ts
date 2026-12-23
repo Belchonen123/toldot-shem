@@ -33,15 +33,19 @@ export interface Meeting {
   adjacent: [number, number][];
 }
 
-export interface Study {
+/** Everything about a name that needs no Tanakh: enough to draw the cover at once. */
+export interface NameLayout {
   input: StudyInput;
   full: string;                // the whole name as written, e.g. משה בן עמרם
   letters: { ch: string; role: 'given' | 'link' | 'parent' | 'space' }[];
+  gematria: { given: number; parent: number; total: number; katan: number };
+}
+
+export interface Study extends NameLayout {
   units: Unit[];
   meetings: Meeting[];
   patronymic: { label: string; verses: number[] } | null;
   nameVerses: number[];        // verses that open and close like the given name
-  gematria: { given: number; parent: number; total: number; katan: number };
 }
 
 const LINK_WORD: Record<Link, string> = { ben: 'בן', bat: 'בת', '': '' };
@@ -86,8 +90,33 @@ function phraseUnit(t: Tanakh, words: string[], role: 'given' | 'parent'): Unit 
   return unit;
 }
 
-export function buildStudy(t: Tanakh, raw: Partial<StudyInput>): Study {
+export function layoutName(raw: Partial<StudyInput>): NameLayout {
   const input = cleanInput(raw);
+  const letters: NameLayout['letters'] = [];
+  const push = (s: string, role: 'given' | 'link' | 'parent') => {
+    if (!s) return;
+    if (letters.length) letters.push({ ch: ' ', role: 'space' });
+    for (const ch of s) letters.push(isHebrewLetter(ch) ? { ch, role } : { ch: ' ', role: 'space' });
+  };
+  push(input.given, 'given');
+  push(LINK_WORD[input.link], 'link');
+  push(input.parent, 'parent');
+  return {
+    input,
+    full: fullName(input),
+    letters,
+    gematria: {
+      given: gematria(input.given),
+      parent: gematria(input.parent),
+      total: gematria(input.given) + gematria(input.parent),
+      katan: gematriaKatan(input.given),
+    },
+  };
+}
+
+export function buildStudy(t: Tanakh, raw: Partial<StudyInput>): Study {
+  const layout = layoutName(raw);
+  const { input, full } = layout;
   const givenWords = input.given ? input.given.split(' ') : [];
   const parentWords = input.parent ? input.parent.split(' ') : [];
 
@@ -115,27 +144,10 @@ export function buildStudy(t: Tanakh, raw: Partial<StudyInput>): Study {
     }
   }
 
-  const full = fullName(input);
-  const letters: Study['letters'] = [];
-  const push = (s: string, role: 'given' | 'link' | 'parent') => {
-    if (!s) return;
-    if (letters.length) letters.push({ ch: ' ', role: 'space' });
-    for (const ch of s) letters.push(isHebrewLetter(ch) ? { ch, role } : { ch: ' ', role: 'space' });
-  };
-  push(input.given, 'given');
-  push(LINK_WORD[input.link], 'link');
-  push(input.parent, 'parent');
-
   return {
-    input, full, letters, units, meetings,
+    ...layout, units, meetings,
     patronymic: input.parent ? { label: full, verses: t.phrase(full.split(' ')) } : null,
     nameVerses: input.given ? t.nameVerses(input.given) : [],
-    gematria: {
-      given: gematria(input.given),
-      parent: gematria(input.parent),
-      total: gematria(input.given) + gematria(input.parent),
-      katan: gematriaKatan(input.given),
-    },
   };
 }
 

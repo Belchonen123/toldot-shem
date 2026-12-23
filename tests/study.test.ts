@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Tanakh, type TanakhData } from '../src/lib/tanakh';
-import { buildStudy, cleanInput, fullName, rankNameVerses } from '../src/lib/study';
+import { buildStudy, cleanInput, fullName, layoutName, rankNameVerses } from '../src/lib/study';
 
 const t = new Tanakh(JSON.parse(readFileSync('public/data/tanakh.json', 'utf8')) as TanakhData);
 const study = buildStudy(t, { given: 'בֶּן צִיּוֹן', parent: 'אברהם', link: 'ben', english: 'Ben Tzion ben Avraham' });
@@ -69,6 +69,16 @@ describe('a name with a patronymic', () => {
     expect(ranked[0].text.endsWith('ן')).toBe(true);
     const firstPlain = ranked.findIndex(v => !v.text.split(' ').includes('ציון'));
     expect(ranked.slice(0, firstPlain).every(v => v.text.split(' ').includes('ציון'))).toBe(true);
+  });
+});
+
+describe('the cover needs no Tanakh', () => {
+  it('lays a name out from the typed words alone, the same as the full study does', () => {
+    const layout = layoutName({ given: 'בֶּן צִיּוֹן', parent: 'אברהם', link: 'ben', english: 'Ben Tzion ben Avraham' });
+    expect(layout.full).toBe(study.full);
+    expect(layout.letters).toEqual(study.letters);
+    expect(layout.gematria).toEqual(study.gematria);
+    expect(layout.input).toEqual(study.input);
   });
 });
 

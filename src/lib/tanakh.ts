@@ -30,30 +30,59 @@ export class Tanakh {
   private verseOf: Uint16Array;
   private index = new Map<string, number[]>(); // word -> verse ids, ascending, unique
 
-  constructor(data: TanakhData) {
+  /**
+   * Builds the whole index at once. In a browser use Tanakh.load instead: it
+   * does the same work one book at a time, so the page never freezes.
+   */
+  constructor(data: TanakhData, indexNow = true) {
     this.meta = data.meta;
     this.bookNames = data.books.map(b => ({ en: b.en, he: b.he, sec: b.sec }));
     const n = data.meta.verses;
     this.bookOf = new Uint8Array(n);
     this.chapterOf = new Uint16Array(n);
     this.verseOf = new Uint16Array(n);
-    let id = 0;
-    data.books.forEach((book, b) => {
-      book.ch.forEach((chapter, c) => {
-        chapter.forEach((verse, v) => {
-          this.text.push(verse);
-          this.bookOf[id] = b; this.chapterOf[id] = c + 1; this.verseOf[id] = v + 1;
-          if (verse) {
-            for (const w of verse.split(' ')) {
-              let list = this.index.get(w);
-              if (!list) { list = []; this.index.set(w, list); }
-              if (list[list.length - 1] !== id) list.push(id);
-            }
-          }
-          id++;
-        });
-      });
-    });
+    if (indexNow) for (let b = 0; b < data.books.length; b++) this.addBook(data, b);
+  }
+
+  private addBook(data: TanakhData, b: number): void {
+    for (let c = 0; c < data.books[b].ch.length; c++) this.addChapter(data, b, c);
+  }
+
+  private addChapter(data: TanakhData, b: number, c: number): void {
+    let id = this.text.length;
+    for (const [v, verse] of data.books[b].ch[c].entries()) {
+      this.text.push(verse);
+      this.bookOf[id] = b; this.chapterOf[id] = c + 1; this.verseOf[id] = v + 1;
+      if (verse) {
+        for (const w of verse.split(' ')) {
+          let list = this.index.get(w);
+          if (!list) { list = []; this.index.set(w, list); }
+          if (list[list.length - 1] !== id) list.push(id);
+        }
+      }
+      id++;
+    }
+  }
+
+  /**
+   * Index the Tanakh in short slices, handing the page back whenever a slice
+   * has run for `budgetMs`. A slow phone gets more, shorter slices; none is long.
+   */
+  static async load(
+    data: TanakhData,
+    pause: () => Promise<void> = () => new Promise(r => setTimeout(r, 0)),
+    budgetMs = 6,
+    now: () => number = () => performance.now(),
+  ): Promise<Tanakh> {
+    const t = new Tanakh(data, false);
+    let started = now();
+    for (let b = 0; b < data.books.length; b++) {
+      for (let c = 0; c < data.books[b].ch.length; c++) {
+        t.addChapter(data, b, c);
+        if (now() - started >= budgetMs) { await pause(); started = now(); }
+      }
+    }
+    return t;
   }
 
   get verseCount(): number { return this.text.length; }
@@ -89,10 +118,16 @@ export class Tanakh {
 
   /** The word with attached prefix letters (ו ב ה כ ל מ ש), listed form by form. */
   prefixed(word: string): FormCount[] {
+    // Every run of one to three prefix letters is tried directly (399 lookups),
+    // which is far cheaper than testing all forty thousand distinct words.
     const out: FormCount[] = [];
-    const re = new RegExp(`^[${PREFIX_LETTERS}]{1,3}${word}$`);
-    for (const [form, verses] of this.index) {
-      if (form.length > word.length && form.endsWith(word) && re.test(form)) out.push({ form, verses });
+    let runs = [''];
+    for (let len = 1; len <= 3; len++) {
+      runs = runs.flatMap(r => [...PREFIX_LETTERS].map(ch => r + ch));
+      for (const r of runs) {
+        const verses = this.index.get(r + word);
+        if (verses) out.push({ form: r + word, verses });
+      }
     }
     return out.sort((a, b) => b.verses.length - a.verses.length || a.form.localeCompare(b.form, 'he'));
   }

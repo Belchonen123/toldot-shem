@@ -8,24 +8,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = path.join(ROOT, 'dist');
+const DIST = path.join(ROOT, 'dist-one');
 const OUT_DIR = path.join(ROOT, 'dist-single');
 const OUT = path.join(OUT_DIR, 'Toldot Shem.html');
 
-if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('Run `npm run build` first.');
+if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('Run `npm run build:single`, which makes dist-one first.');
 let html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
 const read = rel => fs.readFileSync(path.join(DIST, rel.replace(/^\.?\//, '')));
 const safe = s => s.replace(/<\/(script|style)/gi, '<\\/$1');
 
-// styles, with the fonts they reference written in
-html = html.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/, (_, href) => {
-  const dir = path.posix.dirname(href);
-  const css = read(href).toString('utf8').replace(/url\(([^)]+\.woff2)\)/g, (_m, u) => {
-    const file = path.posix.join(dir, u.replace(/^["']|["']$/g, ''));
-    return `url(data:font/woff2;base64,${read(file).toString('base64')})`;
-  });
-  return `<style>${safe(css)}</style>`;
-});
+// the styles are already in the page; write the fonts they name into it, and drop the preload hints
+html = html.replace(/url\((\.\/assets\/[^)]+\.woff2)\)/g, (_m, u) => `url(data:font/woff2;base64,${read(u).toString('base64')})`);
+html = html.replace(/\s*<link rel="preload"[^>]*>/g, '');
 
 // the three data files, before the app script reads them
 const data = {};

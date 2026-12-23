@@ -88,6 +88,19 @@ function verseIndex(t: Tanakh, ids: number[]): HTMLElement {
   return el('dl', { class: 'verse-index' }, [...groups.values()].flatMap(g => [el('dt', null, g.label), el('dd', null, g.links)]));
 }
 
+/** A closed panel whose contents are built the first time it is opened (or printed). */
+function lazyDetails(summary: string, build: () => Child[]): HTMLDetailsElement {
+  const body = el('div');
+  const details = el('details', { class: 'more' }, el('summary', null, summary), body);
+  let built = false;
+  details.addEventListener('toggle', () => {
+    if (!details.open || built) return;
+    built = true;
+    replace(body, build());
+  });
+  return details;
+}
+
 function tanakhBlock(unit: Unit, ctx: Ctx): Child[] {
   const t = ctx.tanakh;
   const n = unit.verses.length;
@@ -131,16 +144,12 @@ function tanakhBlock(unit: Unit, ctx: Ctx): Child[] {
       el('p', { class: 'lead-in' }, n > 0 ? 'Where the word first stands:' : 'Its first appearance with a prefix:'),
       sourceBlock(unit.first.ref, { open: true, mark: unit.words }));
   }
-  if (n > 1) {
-    out.push(el('details', { class: 'more' },
-      el('summary', null, `All ${n} verses`),
-      verseIndex(t, unit.verses)));
-  }
+  if (n > 1) out.push(lazyDetails(`All ${n} verses`, () => [verseIndex(t, unit.verses)]));
   if (unit.prefixed.length) {
-    out.push(el('details', { class: 'more' },
-      el('summary', null, `The ${plural(unit.prefixed.length, 'prefixed form')}, verse by verse`),
+    out.push(lazyDetails(`The ${plural(unit.prefixed.length, 'prefixed form')}, verse by verse`, () => [
       el('p', { class: 'fine' }, 'A prefix search matches by spelling, so an unrelated word that happens to end the same way can appear here. Each verse is linked so you can check it.'),
-      unit.prefixed.map(f => el('div', { class: 'form-group' }, he('h4', null, f.form), verseIndex(t, f.verses)))));
+      unit.prefixed.map(f => el('div', { class: 'form-group' }, he('h4', null, f.form), verseIndex(t, f.verses))),
+    ]));
   }
   return out;
 }

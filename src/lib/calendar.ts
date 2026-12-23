@@ -1,6 +1,7 @@
 // The Hebrew calendar, computed on this device with Hebcal (open source).
 // Nothing here is sent anywhere: a birth date never leaves the browser.
 import { HDate, HebrewCalendar, Locale, months } from '@hebcal/core';
+import { MAX_YEAR, MIN_YEAR } from './years';
 
 export interface BirthInput {
   year: number; month: number; day: number;  // civil date
@@ -32,8 +33,7 @@ const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fr
 const WEEKDAYS_HE = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'שבת'];
 const HE = 'he-x-NoNikud';
 
-export const MIN_YEAR = 1800;
-export const MAX_YEAR = 2200;
+export { MAX_YEAR, MIN_YEAR };
 
 export function toHDate(b: BirthInput): HDate {
   if (!Number.isInteger(b.year) || b.year < MIN_YEAR || b.year > MAX_YEAR) throw new Error(`Enter a year between ${MIN_YEAR} and ${MAX_YEAR}`);
