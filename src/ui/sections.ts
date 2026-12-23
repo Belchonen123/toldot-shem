@@ -1,0 +1,230 @@
+// The report sections that are not about a single word: the whole name, where
+// the words meet, a verse for the name, the day of birth, and the method.
+import { CONNECTORS, baseLetter, hebrewNumeral, letterInfo } from '../lib/hebrew';
+import { COMMERCIAL, refLink, topicLink } from '../lib/sefaria';
+import { rankNameVerses, type NameLayout, type Study } from '../lib/study';
+import { zoharLetter } from '../lib/zohar';
+import type { Tanakh } from '../lib/tanakh';
+import { el, group, he, link, plural, replace, type Child } from './dom';
+import { sourceBlock } from './source';
+import type { Ctx } from './unit';
+
+// ───────────────── the letters, for the printed study ─────────────────
+
+/**
+ * On screen a reader chooses a letter and reads its passage. Paper cannot be
+ * chosen from, so the printed study lists every letter of the name once, with
+ * what the Zohar has it say and what it is told, and where to read the passage.
+ */
+export function lettersForPrint(study: NameLayout): HTMLElement {
+  const seen = new Set<string>();
+  const rows: Child[] = [];
+  for (const l of study.letters) {
+    const z = l.role === 'space' ? undefined : zoharLetter(l.ch);
+    const info = z ? letterInfo(z.letter) : undefined;
+    if (!z || !info || seen.has(z.letter)) continue;
+    seen.add(z.letter);
+    rows.push(el('div', { class: 'print-letter' },
+      he('span', { class: 'print-letter-glyph' }, z.letter),
+      el('div', null,
+        el('h3', null, info.en, ' ', he('span', null, info.he), el('span', { class: 'print-letter-n' }, ` ${info.value}`)),
+        el('p', null, z.plea, ' ', z.answer),
+        el('p', { class: 'ref-list' }, z.refs.map(r => link(refLink(r), r))))));
+  }
+  return el('section', { id: 'letters-print', class: 'print-only' },
+    el('p', { class: 'kicker' }, 'The letters'),
+    el('h2', null, 'The letters of the name in the Zohar'),
+    el('p', null,
+      'Before the world was made, the Zohar says, each letter came before the Holy One and asked that creation begin with her. These are the letters of this name, each once, in the order they are written. The lines are adapted from the Soncino translation (London, 1933, public domain); the passages themselves are in the Zohar, Introduction 6:22-39, on Sefaria.'),
+    rows);
+}
+
+// ───────────────────────── the whole name ─────────────────────────
+
+export function wholeName(study: Study, t: Tanakh): HTMLElement {
+  const { input, gematria: g } = study;
+  const wordUnits = study.units.filter(u => u.kind === 'word');
+  const letters = study.letters.filter(l => l.role === 'given').length;
+  return el('section', { id: 'whole', class: 'whole' },
+    el('p', { class: 'kicker' }, 'The name as written'),
+    el('h2', null, input.english ? input.english : 'The whole name'),
+    he('p', { class: 'whole-name' }, study.full),
+    el('p', null,
+      'This study takes the name apart and reads each word on its own: ',
+      wordUnits.flatMap((u, i) => [i ? ', ' : '', el('a', { href: `#${u.key}`, class: 'jump' }, he('span', null, u.label))]),
+      '. Joining words such as ', he('span', null, 'בן'), ' and ', he('span', null, 'בת'),
+      ' are not counted by themselves; they stand in thousands of verses and would say nothing about this name.'),
+    study.patronymic
+      ? [
+        el('p', null,
+          'The full name with the parent’s name, exactly as written, ',
+          study.patronymic.verses.length === 0
+            ? 'does not appear as a phrase anywhere in Tanakh. That is expected: it names one person.'
+            : `appears as a phrase in ${plural(study.patronymic.verses.length, 'verse')} of Tanakh. The Tanakh names someone this way:`),
+        study.patronymic.verses.slice(0, 3).map((id, i) => sourceBlock(t.ref(id).ref, { open: i === 0, mark: study.full.split(' ') })),
+      ]
+      : null,
+    el('p', null,
+      `The given name has ${plural(letters, 'letter')}. Read as numbers, its letters add up to ${g.given} (`,
+      he('span', null, hebrewNumeral(g.given)), ')',
+      input.parent ? [`; with the parent’s name, ${g.total} (`, he('span', null, hebrewNumeral(g.total)), ').'] : '.',
+      ' This is arithmetic on the spelling. The readings of the letters themselves are above, from the Zohar.'),
+  );
+}
+
+// ───────────────────────── where the words meet ─────────────────────────
+
+function relationLine(ctx: Ctx): Child[] {
+  const people = [...ctx.resolved].filter(([, t]) => t.isPerson);
+  const out: Child[] = [];
+  for (let i = 0; i < people.length; i++) {
+    for (let j = i + 1; j < people.length; j++) {
+      const [, a] = people[i], [, b] = people[j];
+      const rel = ctx.lineage.relation(a.slug, b.slug);
+      const A = link(topicLink(a.slug), a.en), B = link(topicLink(b.slug), b.en);
+      if (rel.kind === 'descends' && rel.generations === 1) {
+        const [child, parent] = rel.of === 'second' ? [A, B] : [B, A];
+        out.push(el('p', null, child, ' is a child of ', parent, ' in Sefaria’s record.'));
+      } else if (rel.kind === 'descends') {
+        const [desc, anc] = rel.of === 'second' ? [A, B] : [B, A];
+        const through = rel.path.slice(1, -1).map(s => ctx.lineage.name(s).en);
+        out.push(el('p', null, desc, ` descends from `, anc, `: ${plural(rel.generations, 'generation')} apart in the line Sefaria records`,
+          through.length ? ` (through ${through.slice(-4).reverse().join(', ')}${through.length > 4 ? ' and others' : ''}).` : '.'));
+      } else if (rel.kind === 'shared') {
+        const c = ctx.lineage.name(rel.ancestor);
+        out.push(el('p', null, A, ' and ', B, ' both descend from ', link(topicLink(rel.ancestor), c.en),
+          `: ${plural(rel.firstPath.length - 1, 'generation')} on one side, ${rel.secondPath.length - 1} on the other.`));
+      }
+    }
+  }
+  return out;
+}
+
+export function meetings(ctx: Ctx): { node: HTMLElement; refresh: () => void } | null {
+  const { study, tanakh: t } = ctx;
+  const wordUnits = study.units.filter(u => u.kind === 'word');
+  if (wordUnits.length < 2) return null;
+  const relations = el('div', { class: 'relations' });
+  const refresh = () => {
+    const lines = relationLine(ctx);
+    replace(relations, lines.length ? [el('h3', null, 'By descent'), ...lines] : null);
+  };
+
+  const blocks: Child[] = [];
+  for (const m of study.meetings) {
+    const mark = [m.a, m.b];
+    const title = el('h3', null, he('span', null, m.a), ' and ', he('span', null, m.b));
+    const lines: Child[] = [];
+    if (m.same.length) {
+      lines.push(el('p', null, `${plural(m.same.length, 'verse holds', 'verses hold')} both words.`));
+      m.same.slice(0, 3).forEach((id, i) => lines.push(sourceBlock(t.ref(id).ref, { open: i === 0, mark })));
+      if (m.same.length > 3) lines.push(el('p', { class: 'ref-list' }, 'Also: ', m.same.slice(3).map(id => link(`https://www.sefaria.org/${t.ref(id).url}`, t.ref(id).ref))));
+    }
+    if (m.adjacent.length) {
+      lines.push(el('p', null,
+        m.same.length ? 'And in ' : 'No single verse holds both. In ',
+        plural(m.adjacent.length, 'place'), ' they stand in neighbouring verses, one word in each.'));
+      m.adjacent.slice(0, 3).forEach(([a, b], i) => lines.push(sourceBlock(t.spanRef(a, b).ref, { open: i === 0 && m.same.length === 0, mark, maxSegments: 2 })));
+      if (m.adjacent.length > 3) lines.push(el('p', { class: 'ref-list' }, 'Also: ', m.adjacent.slice(3).map(([a, b]) => { const s = t.spanRef(a, b); return link(`https://www.sefaria.org/${s.url}`, s.ref); })));
+    }
+    blocks.push(el('div', { class: 'meeting' }, title, lines));
+  }
+  if (study.meetings.length === 0) {
+    blocks.push(el('p', null, 'No verse in Tanakh holds two of these words together, and none stand in neighbouring verses.'));
+  }
+
+  const node = el('section', { id: 'together', class: 'together' },
+    el('p', { class: 'kicker' }, 'The words together'),
+    el('h2', null, 'Where the names meet'),
+    el('p', null, 'A name of several words is also a set of meetings. These are the places in Tanakh where its words share a verse, or stand one verse apart.'),
+    blocks,
+    relations,
+  );
+  refresh();
+  return { node, refresh };
+}
+
+// ───────────────────────── a verse for the name ─────────────────────────
+
+export function nameVerse(ctx: Ctx): HTMLElement {
+  const { study, tanakh: t } = ctx;
+  const given = study.input.given.replace(/ /g, '');
+  const first = baseLetter(given[0]), last = baseLetter(given[given.length - 1]);
+  const ranked = rankNameVerses(t, study.nameVerses, study.input.given.split(' '));
+  const nameWords = study.input.given.split(' ').filter(w => !CONNECTORS.has(w));
+  const psalms = ranked.filter(v => v.bookEn === 'Psalms').length;
+  const list = el('div', { class: 'verse-list' });
+  let shown = 0;
+  const more = el('button', { type: 'button', class: 'quiet-button' });
+  const add = (n: number) => {
+    ranked.slice(shown, shown + n).forEach(v => list.appendChild(sourceBlock(v.ref, { mark: nameWords, label: he('span', null, v.text) })));
+    shown = Math.min(ranked.length, shown + n);
+    if (shown >= ranked.length) more.remove();
+    else more.textContent = `Show ${Math.min(10, ranked.length - shown)} more of ${ranked.length}`;
+  };
+  more.addEventListener('click', () => add(10));
+  add(6);
+
+  return el('section', { id: 'verse', class: 'verse' },
+    el('p', { class: 'kicker' }, 'A custom'),
+    el('h2', null, 'A verse for the name'),
+    el('p', null,
+      'Many people close their daily prayer with a verse that begins with the first letter of their name and ends with its last. The custom is printed in Rashi’s commentary on Micah, in a line some editions set in brackets:'),
+    sourceBlock('Rashi on Micah 6:9:4', { open: true, maxSegments: 1 }),
+    ranked.length
+      ? [
+        el('p', null,
+          `${plural(ranked.length, 'verse')} in Tanakh `, ranked.length === 1 ? 'opens' : 'open', ' with ', he('strong', null, letterInfo(first)?.letter ?? first),
+          ranked.length === 1 ? ' and closes with ' : ' and close with ', he('strong', null, letterInfo(last)?.letter ?? last),
+          psalms ? `, ${psalms} of them in Psalms.` : '.',
+          ' Verses that hold a word of the name come first, then Psalms, then the Torah. Open one to read it with its vowels and a translation.'),
+        list, shown < ranked.length ? more : null,
+        el('p', { class: 'fine' }, 'Which verse a person says is a matter of family and community custom. Ask your rav which is yours.'),
+      ]
+      : el('p', null, 'No verse in this edition of Tanakh opens and closes with those two letters.'),
+  );
+}
+
+// ───────────────────────── how this was checked ─────────────────────────
+
+export function method(ctx: Ctx): HTMLElement {
+  const { study, tanakh: t, lineage } = ctx;
+  const m = t.meta;
+  const chips: Child[] = [];
+  for (const u of study.units) {
+    chips.push(el('li', null, he('span', null, u.label), ' ', el('b', null, u.verses.length)));
+    if (u.plural) chips.push(el('li', null, he('span', null, u.plural.label), ' ', el('b', null, u.plural.verses.length)));
+  }
+  if (study.patronymic) chips.push(el('li', null, he('span', null, study.patronymic.label), ' ', el('b', null, study.patronymic.verses.length)));
+
+  return el('section', { id: 'method', class: 'method' },
+    el('p', { class: 'kicker' }, 'Method'),
+    el('h2', null, 'How the name was checked'),
+    el('p', null,
+      `All ${group(m.verses)} verse records of the Hebrew Tanakh in the edition “${m.edition}” were searched after removing vowel and cantillation marks and splitting words at punctuation. `,
+      'Totals count verses that contain the exact separate word. Forms with a prefix attached, and other spellings, are counted separately. ',
+      'Two of the records (Joshua 21:36-37) are empty in this edition.'),
+    el('ul', { class: 'chips' }, chips),
+    el('p', null,
+      'Counts show where a spelling occurs. A spelling can belong to more than one person or to an ordinary word, and a count never establishes anyone’s ancestry.'),
+    el('h3', null, 'Where every part comes from'),
+    el('dl', { class: 'provenance' },
+      el('dt', null, 'Counts in Tanakh'),
+      el('dd', null, `${m.edition} (Dovi and contributors, Hebrew Wikisource), ${m.license}, taken from the Sefaria Export and reduced to consonants on ${m.built}. The reduced text is shared under the same licence.`),
+      el('dt', null, 'Verses, Zohar, Mishnah, Talmud, Midrash'),
+      el('dd', null, 'Fetched from Sefaria while you read, one request at a time. Each passage shows its reference, edition and licence. Where an edition states no licence, the app links to Sefaria and copies nothing; that is why the Aramaic of the Zohar is linked and its public-domain 1933 English is shown.',
+        COMMERCIAL ? ' This is a commercial build, so editions under a non-commercial licence are linked rather than shown.' : ' This is a free build; editions under a non-commercial licence are shown with credit and would be links only in a paid one.'),
+      el('dt', null, 'The letters'),
+      el('dd', null, 'Zohar, Introduction 6:22-39 on Sefaria. The short summaries beside each letter are adapted from the Soncino translation (London, 1933, public domain); the full passage is always shown with them.'),
+      el('dt', null, 'People and lines of descent'),
+      el('dd', null, `Sefaria’s topic pages and the parent and child links between them. A snapshot of ${Object.keys(lineage.nodes).length} people taken on ${lineage.built} ships with the app; anyone missing is looked up live.`),
+      el('dt', null, 'Dates'),
+      el('dd', null, 'Hebcal (@hebcal/core, GPL-2.0), running in your browser.'),
+    ),
+    el('h3', null, 'What leaves this device'),
+    el('p', null,
+      'The words of the name are sent to Sefaria, because that is how its search and lookup work. Nothing else is sent to anyone: no birth date, no account, no analytics. The address of this page holds the name so that it can be shared; it never holds the birth date.'),
+    el('p', { class: 'fine' },
+      'Hebrew is shown as each edition writes it, divine names included, with cantillation marks removed for reading. Nothing here is a ruling of halakhah; for practice, ask a rav.'),
+  );
+}

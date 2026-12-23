@@ -4,3 +4,9 @@ dist
 *.log
 .vite
 .claude
+dist-single
+e2e/.cache
+e2e/out
+test-results
+playwright-report
+dist-one

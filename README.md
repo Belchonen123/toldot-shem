@@ -29,19 +29,37 @@ You write a name. The app returns a study of it, with every passage fetched live
 ## The checks
 
 ```
-npm test             # 96 offline checks
+npm test             # 127 offline checks of the logic
 npm run verify:live  # 7 checks against Sefaria itself, about 30 seconds
+npm run test:e2e     # the published build in five browser profiles, about 10 minutes
 ```
 
-The offline suite starts from a printed name study used as the reference for this build. That study reports, for one edition of the Tanakh, 23,206 verse records and these counts: ציון 108, חזקיהו 66, יחזקיהו 36, חזקיה 8, אברהם 128, בני ציון 2, and no verse with the phrase בן ציון. `tests/tanakh.test.ts` asserts every one of them against the index this app builds.
+**Offline.** The suite starts from a printed name study used as the reference for this build. That study reports, for one edition of the Tanakh, 23,206 verse records and these counts: ציון 108, חזקיהו 66, יחזקיהו 36, חזקיה 8, אברהם 128, בני ציון 2, and no verse with the phrase בן ציון. `tests/tanakh.test.ts` asserts every one of them against the index this app builds.
 
-The live suite fetches each of the sixteen Zohar paragraphs the app points to and confirms that all twenty-two letters are named where the app says they are, that the editions still carry the licences the app relies on, and that Hebcal and Sefaria name the same Torah portion this week.
+**Live.** Fetches each of the sixteen Zohar paragraphs the app points to and confirms that all twenty-two letters are named where the app says they are, that the editions still carry the licences the app relies on, and that Hebcal and Sefaria name the same Torah portion this week.
+
+**In browsers.** `e2e/` drives the published folder (`docs/`), served under a sub-path with gzip as GitHub Pages serves it, in Chromium, Firefox and WebKit on the desktop, and in an iPhone 14 profile (WebKit) and a Pixel 7 profile (Chromium). Each profile types a name into the real form, reads the study that comes back, uses it from the keyboard, saves the calendar file, checks that a birth date stays with its own study, and prints. `e2e/aria.spec.ts` then reads each page the way a screen reader does, from the accessibility tree: landmarks, heading order, the name of every button and link, which language each piece is marked as, and what is announced when something changes. Answers from Sefaria are kept on disk between profiles so each distinct request is made once; one request per study is always sent by the browser itself, so every engine proves it can reach Sefaria across origins.
+
+| Measured on the published build | Result |
+|---|---|
+| Browser profiles | 5 of 5 pass: Chromium, Firefox, WebKit, iPhone 14 (WebKit), Pixel 7 (Chromium) |
+| Accessibility audit (axe-core, WCAG 2.2 A and AA) on the first page, the first page with its letter board, a suggestion and an error showing, and a loaded study with everything opened | 0 violations in every profile |
+| Lighthouse, first page, phone profile (slow 4G, CPU slowed 4x) | Performance 99, Accessibility 100, Best Practices 100, SEO 100. First paint 1.2 s, largest paint 1.7 s, layout shift 0.009 |
+| Lighthouse, first page, desktop profile | 100, 100, 100, 100 |
+| Lighthouse, a shared study link, desktop profile | Performance 98, Accessibility 100, Best Practices 100, SEO 100 |
+| Lighthouse, a shared study link, phone profile with the slow network and CPU really applied (five runs) | Performance 71 to 76, Accessibility 100, Best Practices 100, SEO 100. First paint 1.2 to 1.4 s, largest paint 2.3 to 2.5 s, layout shift 0. The score is held down by blocking time of 1.0 to 1.6 s: on a CPU slowed fourfold, laying out the name, its letters and each part of the report takes about a second in all, in steps of up to 0.4 s. That figure did not come down in this round; what did is the total work (about a quarter less) and the wait for the report (about four seconds sooner on the slow connection) |
+| What a screen reader is given | One banner, one navigation list and one main region that holds the name and the report; one top heading and no skipped heading level; no button or link without a name; no two links with one name that go to different places; Hebrew marked as Hebrew and English as English; the chart offers the books that have the word (3 of 39 for רחל) and the same numbers as a table. Asserted in every profile from the page, and in Chromium also from the tree the browser hands to a screen reader |
+| First load | 146 KB over the wire: the page with its styles inside it, a 25 KB script and three fonts. The Tanakh index (about 690 KB compressed) is fetched after the first paint and read one book at a time while it is still downloading, in slices of a few milliseconds, so the page never freezes and the first books are indexed before the last have arrived. The calendar code loads only when a birth date is given. A shared link shows the name and its letters at once and fills in the report when the index arrives. |
+| When the connection fails | Every part says so in plain words with a "Try again" button; the Tanakh counts still work; trying again after the connection returns succeeds |
+| Printed | A full-page cover, a page listing each letter of the name with what the Zohar says of it, each part of the report on its own sheet, page numbers. Checked by rendering every page of the PDF. |
+
+**Not covered by these checks:** a physical phone (the phone runs are browser profiles on a PC), Safari itself (WebKit is its engine, not the same build), and a screen reader read aloud (what a screen reader is given is asserted in detail, as above; nobody has listened to NVDA, JAWS, VoiceOver or TalkBack speak it).
 
 ## Data that ships with the app
 
 | File | Contents | Source and licence |
 |---|---|---|
-| `public/data/tanakh.json` | The Tanakh reduced to consonants: vowel and cantillation marks removed, editors' footnotes removed, words split at punctuation. | *Miqra according to the Masorah* (Dovi and contributors, Hebrew Wikisource), **CC-BY-SA**, taken from the Sefaria Export. The reduced text is a derived work under the same licence. |
+| `public/data/tanakh.json` | The Tanakh reduced to consonants: vowel and cantillation marks removed, editors' footnotes removed, words split at punctuation. Ordinary JSON, written one book to a line so the app can read it as it downloads. | *Miqra according to the Masorah* (Dovi and contributors, Hebrew Wikisource), **CC-BY-SA**, taken from the Sefaria Export. The reduced text is a derived work under the same licence. |
 | `public/data/lineage.json` | 229 biblical figures with their recorded parents. | Parent and child links from Sefaria's topic pages. |
 | `public/data/zohar-sections.json` | The sections of the Zohar as Sefaria arranges them. | Sefaria's index record for the Zohar. |
 
@@ -53,9 +71,26 @@ Rebuild them with `npm run data:tanakh`, `npm run data:lineage` and `npm run dat
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # static site in dist/
+npx playwright install chromium firefox webkit   # once, before npm run test:e2e
 ```
 
-The build is a static site with a relative base, so it runs from any folder. Pushing to `main` tests, builds and publishes it to GitHub Pages (`.github/workflows/pages.yml`).
+The build is a static site with a relative base, so it runs from any folder.
+
+### Publish
+
+```
+npm run build:pages   # runs the tests, builds, and rewrites docs/
+```
+
+GitHub Pages serves the `docs/` folder of the `main` branch, so the site changes when a commit that touches `docs/` is merged. Commit `docs/` together with the source change that produced it.
+
+### One file, no server
+
+```
+npm run build:single  # dist-single/Toldot Shem.html
+```
+
+The whole app in one HTML file that opens with a double-click. It still fetches passages from Sefaria, so it needs a connection.
 
 ### A paid build
 
